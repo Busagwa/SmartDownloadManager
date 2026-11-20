@@ -1,0 +1,74 @@
+﻿<ui:FluentWindow x:Class="NovaDM.Views.AddDownloadWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Add download" Width="640" SizeToContent="Height" ResizeMode="NoResize"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica"
+                 WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel>
+        <ui:TitleBar Title="Add download" ShowMinimize="False" ShowMaximize="False" />
+
+        <StackPanel Margin="24,12,24,20">
+            <TextBlock Text="Download link" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBox x:Name="UrlBox" PlaceholderText="Paste a file, video or stream link (https://...)"
+                            TextChanged="UrlBox_TextChanged" KeyDown="UrlBox_KeyDown" />
+                <ui:Button x:Name="AnalyzeButton" Grid.Column="1" Content="Analyze" Margin="8,0,0,0" Click="Analyze_Click" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" MinHeight="24">
+                <ui:ProgressRing x:Name="Busy" IsIndeterminate="True" Width="18" Height="18"
+                                 Visibility="Collapsed" Margin="0,0,8,0" />
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="560" />
+            </StackPanel>
+
+            <Border x:Name="MediaCard" Visibility="Collapsed" Margin="0,8,0,0" Padding="12" CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="160" Height="90" CornerRadius="6" Background="#22808080" ClipToBounds="True"
+                            VerticalAlignment="Top">
+                        <Image x:Name="Thumb" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                        <TextBlock x:Name="MediaTitle" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   MaxHeight="44" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="MediaMeta" Opacity="0.7" Margin="0,4,0,10" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="Quality" Margin="0,0,0,4" />
+                        <ComboBox x:Name="QualityBox" DisplayMemberPath="Label" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <TextBlock Text="Save to" FontWeight="SemiBold" Margin="0,16,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBox x:Name="FolderBox" />
+                <ui:Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="Browse_Click" />
+            </Grid>
+
+            <StackPanel x:Name="SegmentsPanel" Orientation="Horizontal" Margin="0,12,0,0">
+                <TextBlock Text="Connections per download" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ComboBox x:Name="SegmentsBox" Width="90" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <ui:Button Content="Cancel" Margin="0,0,8,0" Click="Cancel_Click" />
+                <ui:Button x:Name="LaterButton" Content="Download later" Margin="0,0,8,0" IsEnabled="False" Click="Later_Click" />
+                <ui:Button x:Name="NowButton" Content="Download now" Appearance="Primary" IsEnabled="False" Click="Now_Click" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

@@ -1,0 +1,51 @@
+﻿<ui:FluentWindow x:Class="NovaDM.Views.SettingsWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Settings" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica"
+                 WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel>
+        <ui:TitleBar Title="Settings" ShowMinimize="False" ShowMaximize="False" />
+
+        <StackPanel Margin="24,12,24,20">
+            <TextBlock Text="Default download folder" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBox x:Name="FolderBox" />
+                <ui:Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="Browse_Click" />
+            </Grid>
+
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Connections per download" Margin="0,0,0,6" />
+                    <ComboBox x:Name="SegmentsBox" HorizontalAlignment="Stretch" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Simultaneous downloads" Margin="0,0,0,6" />
+                    <ComboBox x:Name="ConcurrentBox" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Speed limit in KB/s (0 = unlimited)" Margin="0,16,0,6" />
+            <ui:TextBox x:Name="LimitBox" />
+
+            <ui:ToggleSwitch x:Name="TrayToggle" Content="Close and minimize to the system tray" Margin="0,20,0,0" />
+            <ui:ToggleSwitch x:Name="NotifyToggle" Content="Show a notification when a download finishes" Margin="0,10,0,0" />
+            <ui:ToggleSwitch x:Name="MonitorToggle" Content="Watch the clipboard for download links" Margin="0,10,0,0" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <ui:Button Content="Cancel" Margin="0,0,8,0" Click="Cancel_Click" />
+                <ui:Button Content="Save" Appearance="Primary" Click="Save_Click" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

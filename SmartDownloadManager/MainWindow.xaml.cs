@@ -1,0 +1,304 @@
+﻿using NovaDM.Helpers;
+using NovaDM.Models;
+using NovaDM.Services;
+using NovaDM.Views;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Wpf.Ui.Controls;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement.ListView;
+using MessageBoxButton = System.Windows.MessageBoxButton;
+using MessageBoxResult = System.Windows.MessageBoxResult;
+
+namespace NovaDM;
+
+public partial class MainWindow : FluentWindow
+{
+    private readonly DownloadCoordinator _coordinator;
+    private readonly TrayService _tray;
+    private readonly LinkPromptService _prompts;
+
+    private readonly ICollectionView _view;
+    private readonly DispatcherTimer _statusTimer;
+    private string _category = "All";
+    private bool _exiting;
+    private bool _trayHintShown;
+
+    public MainWindow(DownloadCoordinator coordinator)
+    {
+        InitializeComponent();
+        _coordinator = coordinator;
+        Icon = IconFactory.Create(64);
+
+        DownloadsGrid.ItemsSource = coordinator.Downloads;
+        _view = CollectionViewSource.GetDefaultView(coordinator.Downloads);
+        _view.Filter = FilterItem;
+
+        _tray = new TrayService();
+        _tray.ShowRequested += (_, _) => ShowFromTray();
+        _tray.AddUrlRequested += async (_, _) => { ShowFromTray(); await ShowAddDialogAsync(); };
+        _tray.PauseAllRequested += (_, _) => _coordinator.PauseAll();
+        _tray.ExitRequested += async (_, _) => await ExitAsync();
+
+        _prompts = new LinkPromptService(coordinator, OpenOptionsAsync, _tray.ShowBalloon)
+        {
+            Enabled = coordinator.MonitorClipboard
+        };
+        _tray.SetMonitorChecked(coordinator.MonitorClipboard);
+        _tray.MonitorClipboardChanged += async (_, on) =>
+        {
+            _coordinator.MonitorClipboard = on;
+            _prompts.Enabled = on;
+            try { await _coordinator.SetSettingAsync("monitor_clipboard", on ? "1" : "0"); } catch { }
+        };
+        coordinator.DownloadFinished += OnDownloadFinished;
+
+        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _statusTimer.Tick += (_, _) => UpdateStatus();
+        _statusTimer.Start();
+
+        Closing += OnClosing;
+        StateChanged += OnStateChanged;
+
+        UpdateThemeButton();
+        CategoryList.SelectedIndex = 0;
+        UpdateStatus();
+    }
+
+    // ------------------------------------------------------------ public hooks (tray now, clipboard popup in 3B)
+    public async Task ShowAddDialogAsync(string? initialUrl = null)
+    {
+        var dialog = new AddDownloadWindow(_coordinator.YtDlp, _coordinator.DefaultDirectory,
+            _coordinator.DefaultSegments, initialUrl)
+        { Owner = this };
+
+        if (dialog.ShowDialog() != true || dialog.Result is not { } result) return;
+
+        try
+        {
+            await _coordinator.AddAsync(result);
+            _view.Refresh();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(this, ex.Message, "Could not add the download",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    public void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+    private async Task OpenOptionsAsync(string url)
+    {
+        ShowFromTray();
+        await ShowAddDialogAsync(url);
+    }
+    public async Task ExitAsync()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        _statusTimer.Stop();
+        Hide();
+        try { await _coordinator.ShutdownAsync(); } catch { }
+        _prompts.Dispose();
+        _tray.Dispose();
+        Application.Current.Shutdown();
+    }
+
+    // ------------------------------------------------------------ window behaviour
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (_exiting) return;
+        e.Cancel = true;
+
+        if (_coordinator.CloseToTray)
+        {
+            Hide();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                _tray.ShowBalloon("NovaDM is still running", "Downloads continue in the background. Use the tray icon to open or exit.");
+            }
+        }
+        else
+        {
+            _ = ExitAsync();
+        }
+    }
+
+    private void OnStateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized && _coordinator.CloseToTray) Hide();
+    }
+
+    private void OnDownloadFinished(object? sender, DownloadItem item)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _view.Refresh();
+            if (!_coordinator.NotifyOnComplete || (IsVisible && IsActive)) return;
+
+            if (item.Status == DownloadStatus.Completed) _tray.ShowBalloon("Download complete", item.FileName);
+            else _tray.ShowBalloon("Download failed", $"{item.FileName}: {item.ErrorMessage}");
+        });
+    }
+
+    private void UpdateStatus()
+    {
+        var items = _coordinator.Downloads;
+        int active = items.Count(i => i.IsActive);
+        long speed = items.Where(i => i.IsActive).Sum(i => i.Speed);
+
+        CountText.Text = $"{items.Count} downloads   •   {active} active";
+        SpeedText.Text = speed > 0 ? "↓ " + ByteFormat.Speed(speed) : "Idle";
+        EmptyText.Visibility = _view.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
+        _tray.SetTooltip(active > 0 ? $"NovaDM: {active} active, {ByteFormat.Speed(speed)}" : "NovaDM");
+    }
+
+    // ------------------------------------------------------------ filtering
+    private bool FilterItem(object obj)
+    {
+        if (obj is not DownloadItem d) return false;
+        if (_category != "All" && d.Category.ToString() != _category) return false;
+
+        string query = SearchBox?.Text?.Trim() ?? "";
+        if (query.Length == 0) return true;
+        return d.FileName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               d.Url.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void CategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _category = (CategoryList.SelectedItem as FrameworkElement)?.Tag as string ?? "All";
+        _view?.Refresh();
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => _view?.Refresh();
+
+    // ------------------------------------------------------------ toolbar
+    private async void Add_Click(object sender, RoutedEventArgs e) => await ShowAddDialogAsync();
+
+    private List<DownloadItem> Selected() => DownloadsGrid.SelectedItems.OfType<DownloadItem>().ToList();
+
+    private void Resume_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in Selected().Where(i => i.CanResume)) _coordinator.Resume(item);
+    }
+
+    private void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in Selected().Where(i => i.IsActive || i.Status == DownloadStatus.Queued))
+            _coordinator.Pause(item);
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in Selected().Where(i => i.IsActive || i.Status == DownloadStatus.Queued))
+            _coordinator.Stop(item);
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
+
+    private async Task DeleteSelectedAsync()
+    {
+        var items = Selected();
+        if (items.Count == 0) return;
+
+        var answer = System.Windows.MessageBox.Show(this,
+            $"Remove {items.Count} download(s)?\n\nYes: remove from the list and delete the files.\nNo: remove from the list only.",
+            "Delete downloads", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Cancel) return;
+
+        foreach (var item in items)
+        {
+            try { await _coordinator.DeleteAsync(item, deleteFile: answer == MessageBoxResult.Yes); }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(this, ex.Message, "Could not delete " + item.FileName,
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        new SettingsWindow(_coordinator) { Owner = this }.ShowDialog();
+        _prompts.Enabled = _coordinator.MonitorClipboard;
+        _tray.SetMonitorChecked(_coordinator.MonitorClipboard);
+    }
+
+    private async void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        bool dark = !ThemeService.IsDark;
+        ThemeService.Apply(dark);
+        _coordinator.DarkTheme = dark;
+        UpdateThemeButton();
+        try { await _coordinator.SetSettingAsync("theme", dark ? "dark" : "light"); } catch { }
+    }
+
+    private void UpdateThemeButton()
+    {
+        bool dark = ThemeService.IsDark;
+        MoonIcon.Visibility = dark ? Visibility.Visible : Visibility.Collapsed; // shows what you get when you click
+        SunIcon.Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // ------------------------------------------------------------ grid interaction
+    private void DownloadsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(DownloadsGrid, source) is DataGridRow row && !row.IsSelected)
+        {
+            DownloadsGrid.SelectedItems.Clear();
+            row.IsSelected = true;
+        }
+    }
+
+    private void DownloadsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(DownloadsGrid, source) is DataGridRow)
+            OpenFile_Click(sender, e);
+    }
+
+    private async void DownloadsGrid_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete) await DeleteSelectedAsync();
+    }
+
+    private void OpenFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected().FirstOrDefault() is not { } item) return;
+        if (item.Status != DownloadStatus.Completed || !File.Exists(item.FullPath)) return;
+        try { Process.Start(new ProcessStartInfo(item.FullPath) { UseShellExecute = true }); } catch { }
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected().FirstOrDefault() is not { } item) return;
+        try
+        {
+            if (File.Exists(item.FullPath)) Process.Start("explorer.exe", $"/select,\"{item.FullPath}\"");
+            else if (Directory.Exists(item.SaveDirectory)) Process.Start("explorer.exe", $"\"{item.SaveDirectory}\"");
+        }
+        catch { }
+    }
+
+    private void CopyLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected().FirstOrDefault() is not { } item) return;
+        _prompts.IgnoreOnce(item.Url);
+        try { Clipboard.SetText(item.Url); } catch { }
+    }
+}

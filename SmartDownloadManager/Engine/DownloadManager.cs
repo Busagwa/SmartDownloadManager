@@ -1,0 +1,320 @@
+﻿using NovaDM.Data;
+using NovaDM.Helpers;
+using NovaDM.Models;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Windows;
+
+namespace NovaDM.Engine;
+
+public sealed record AddDownloadRequest(string Url)
+{
+    public string? SaveDirectory { get; init; }
+    public string? FileName { get; init; }
+    public string? Referer { get; init; }
+    public string? Cookie { get; init; }
+    public string? UserAgent { get; init; }
+    public int? Segments { get; init; }
+    public bool StartImmediately { get; init; } = true;
+}
+
+/// <summary>Owns the queue, the shared HttpClient and the speed limiter. Create it on the UI thread.</summary>
+public sealed class DownloadManager
+{
+    private sealed record RunningJob(DownloadJob Job, CancellationTokenSource Cts, Task Task);
+
+    private readonly object _gate = new();
+    private readonly List<DownloadItem> _items = new();
+    private readonly List<DownloadItem> _queued = new();
+    private readonly Dictionary<long, RunningJob> _running = new();
+    private readonly DownloadRepository _repo;
+    private readonly RateLimiter _limiter = new();
+    private readonly HttpClient _http;
+
+    public ObservableCollection<DownloadItem> Downloads { get; } = new();
+    public DownloadRepository Repository => _repo;
+
+    /// <summary>Adds an item created outside the HTTP engine (media downloads) to the list and the database.</summary>
+    public async Task RegisterExternalAsync(DownloadItem item)
+    {
+        item.Id = await _repo.InsertAsync(item);
+        lock (_gate) _items.Add(item);
+        RunOnUi(() => Downloads.Add(item));
+    }
+
+    public int MaxConcurrentDownloads { get; set; } = 3;
+    public int DefaultSegments { get; set; } = 8;
+    public string DefaultDirectory { get; set; } = AppPaths.DefaultDownloadDirectory;
+
+    /// <summary>Global limit in bytes/second shared by all downloads. 0 = unlimited.</summary>
+    public long SpeedLimitBytesPerSecond
+    {
+        get => _limiter.BytesPerSecond;
+        set => _limiter.BytesPerSecond = value;
+    }
+
+    /// <summary>Raised (on a worker thread) when a download completes or fails.</summary>
+    public event EventHandler<DownloadItem>? DownloadFinished;
+
+    public DownloadManager(DownloadRepository? repository = null)
+    {
+        _repo = repository ?? new DownloadRepository();
+
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 20,
+            AutomaticDecompression = DecompressionMethods.None,
+            UseCookies = false, // cookies come from the browser extension via the Cookie header
+            MaxConnectionsPerServer = 64,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            EnableMultipleHttp2Connections = true
+        };
+        _http = new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = Timeout.InfiniteTimeSpan, // stalls are detected per read inside DownloadJob
+            DefaultRequestVersion = HttpVersion.Version11 // one real TCP connection per segment
+        };
+    }
+
+    // ------------------------------------------------------------ lifecycle
+    public async Task InitializeAsync(bool autoResumeInterrupted = false)
+    {
+        await _repo.InitializeAsync();
+        await LoadSettingsAsync();
+
+        var items = await _repo.LoadAllAsync();
+        foreach (var item in items)
+        {
+            if (item.Status is DownloadStatus.Connecting or DownloadStatus.Downloading
+                or DownloadStatus.Merging or DownloadStatus.Queued)
+            {
+                item.Status = autoResumeInterrupted ? DownloadStatus.Queued : DownloadStatus.Paused;
+            }
+            lock (_gate) _items.Add(item);
+        }
+
+        RunOnUi(() => { foreach (var item in items) Downloads.Add(item); });
+
+        if (autoResumeInterrupted)
+            foreach (var item in items.Where(i => i.Status == DownloadStatus.Queued))
+                Start(item);
+    }
+
+    /// <summary>Cancels all jobs (they are saved as Queued and restored next launch), then frees resources.</summary>
+    public async Task ShutdownAsync()
+    {
+        List<Task> tasks;
+        lock (_gate)
+        {
+            _queued.Clear();
+            tasks = _running.Values.Select(r =>
+            {
+                r.Job.CancelStatus = DownloadStatus.Queued;
+                r.Cts.Cancel();
+                return r.Task;
+            }).ToList();
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+        await SaveSettingsAsync().ConfigureAwait(false);
+        _http.Dispose();
+    }
+
+    // ------------------------------------------------------------ commands
+    public async Task<DownloadItem> AddAsync(AddDownloadRequest request, CancellationToken ct = default)
+    {
+        if (!Uri.TryCreate(request.Url?.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            throw new ArgumentException("Only http:// and https:// links are supported.", nameof(request));
+
+        var item = new DownloadItem
+        {
+            Url = uri.AbsoluteUri,
+            SaveDirectory = string.IsNullOrWhiteSpace(request.SaveDirectory) ? DefaultDirectory : request.SaveDirectory,
+            Referer = request.Referer,
+            Cookie = request.Cookie,
+            UserAgent = request.UserAgent,
+            MaxSegments = Math.Clamp(request.Segments ?? DefaultSegments, 1, 16),
+            DateAdded = DateTime.UtcNow,
+            Status = DownloadStatus.Connecting
+        };
+
+        var probe = await HttpProber.ProbeAsync(_http, item, ct);
+        item.TotalBytes = probe.TotalBytes;
+        item.SupportsRanges = probe.SupportsRanges;
+        item.ETag = probe.ETag;
+        item.LastModified = probe.LastModified;
+
+        string name = string.IsNullOrWhiteSpace(request.FileName)
+            ? probe.FileName
+            : FileNameHelper.Sanitize(request.FileName);
+
+        item.FileName = FileNameHelper.GetUniqueName(item.SaveDirectory, name, candidate =>
+        {
+            string full = Path.Combine(item.SaveDirectory, candidate);
+            lock (_gate) return _items.Any(i => string.Equals(i.FullPath, full, StringComparison.OrdinalIgnoreCase));
+        });
+
+        item.Status = DownloadStatus.Paused;
+        item.Id = await _repo.InsertAsync(item);
+
+        lock (_gate) _items.Add(item);
+        RunOnUi(() => Downloads.Add(item));
+
+        if (request.StartImmediately) Start(item);
+        return item;
+    }
+
+    /// <summary>Queues the item (also used for Resume).</summary>
+    public void Start(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            if (item.Status == DownloadStatus.Completed || _running.ContainsKey(item.Id) || _queued.Contains(item))
+                return;
+            item.Status = DownloadStatus.Queued;
+            _queued.Add(item);
+        }
+        Persist(item);
+        ProcessQueue();
+    }
+
+    public void Resume(DownloadItem item) => Start(item);
+
+    public void Pause(DownloadItem item) => Interrupt(item, DownloadStatus.Paused);
+
+    public void Stop(DownloadItem item) => Interrupt(item, DownloadStatus.Stopped);
+
+    public void PauseAll()
+    {
+        List<DownloadItem> active;
+        lock (_gate) active = _items.Where(i => i.IsActive || i.Status == DownloadStatus.Queued).ToList();
+        foreach (var item in active) Pause(item);
+    }
+
+    public async Task DeleteAsync(DownloadItem item, bool deleteFile)
+    {
+        Task? runningTask = null;
+        lock (_gate)
+        {
+            _queued.Remove(item);
+            if (_running.TryGetValue(item.Id, out var running))
+            {
+                running.Job.CancelStatus = DownloadStatus.Paused;
+                running.Cts.Cancel();
+                runningTask = running.Task;
+            }
+        }
+        if (runningTask is not null) await runningTask;
+
+        await _repo.DeleteAsync(item.Id);
+
+        try { if (Directory.Exists(item.TempDirectory)) Directory.Delete(item.TempDirectory, true); } catch { }
+        if (deleteFile)
+        {
+            try { if (File.Exists(item.FullPath)) File.Delete(item.FullPath); } catch { }
+        }
+
+        lock (_gate) _items.Remove(item);
+        RunOnUi(() => Downloads.Remove(item));
+    }
+
+    public async Task SaveSettingsAsync()
+    {
+        await _repo.SetSettingAsync("speed_limit", SpeedLimitBytesPerSecond.ToString());
+        await _repo.SetSettingAsync("max_concurrent", MaxConcurrentDownloads.ToString());
+        await _repo.SetSettingAsync("default_segments", DefaultSegments.ToString());
+        await _repo.SetSettingAsync("download_dir", DefaultDirectory);
+    }
+
+    // ------------------------------------------------------------ internals
+    private async Task LoadSettingsAsync()
+    {
+        if (long.TryParse(await _repo.GetSettingAsync("speed_limit"), out var limit))
+            _limiter.BytesPerSecond = limit;
+        if (int.TryParse(await _repo.GetSettingAsync("max_concurrent"), out var concurrent))
+            MaxConcurrentDownloads = Math.Clamp(concurrent, 1, 16);
+        if (int.TryParse(await _repo.GetSettingAsync("default_segments"), out var segments))
+            DefaultSegments = Math.Clamp(segments, 1, 16);
+        var dir = await _repo.GetSettingAsync("download_dir");
+        if (!string.IsNullOrWhiteSpace(dir)) DefaultDirectory = dir;
+    }
+
+    private void Interrupt(DownloadItem item, DownloadStatus finalStatus)
+    {
+        bool wasQueued;
+        lock (_gate)
+        {
+            if (_running.TryGetValue(item.Id, out var running))
+            {
+                running.Job.CancelStatus = finalStatus;
+                running.Cts.Cancel();
+                return;
+            }
+            wasQueued = _queued.Remove(item);
+        }
+        if (wasQueued)
+        {
+            item.Status = finalStatus;
+            Persist(item);
+        }
+    }
+
+    private void ProcessQueue()
+    {
+        lock (_gate)
+        {
+            while (_running.Count < MaxConcurrentDownloads && _queued.Count > 0)
+            {
+                var item = _queued[0];
+                _queued.RemoveAt(0);
+                StartJob(item);
+            }
+        }
+    }
+
+    private void StartJob(DownloadItem item) // must be called while holding _gate
+    {
+        var cts = new CancellationTokenSource();
+        var job = new DownloadJob(item, _http, _repo, _limiter);
+
+        var task = Task.Run(async () =>
+        {
+            try
+            {
+                await job.RunAsync(cts.Token);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _running.Remove(item.Id);
+                    cts.Dispose();
+                }
+                if (item.Status is DownloadStatus.Completed or DownloadStatus.Error)
+                {
+                    try { DownloadFinished?.Invoke(this, item); } catch { }
+                }
+                ProcessQueue();
+            }
+        });
+
+        _running[item.Id] = new RunningJob(job, cts, task);
+    }
+
+    private void Persist(DownloadItem item) =>
+        _ = Task.Run(async () => { try { await _repo.SaveAsync(item); } catch { } });
+
+    private static void RunOnUi(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess()) action();
+        else dispatcher.Invoke(action);
+    }
+}

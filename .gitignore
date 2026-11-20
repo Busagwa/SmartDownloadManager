@@ -1,0 +1,11 @@
+.vs/
+
+SmartDownloadManager/bin/
+SmartDownloadManager/obj/
+
+SmartDownloadManager/Tools/ffmpeg.exe
+SmartDownloadManager/Tools/yt-dlp.exe
+
+*.user
+
+.vs/

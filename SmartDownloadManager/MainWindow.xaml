@@ -1,0 +1,214 @@
+﻿<ui:FluentWindow x:Class="NovaDM.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:controls="clr-namespace:NovaDM.Controls"
+                 xmlns:conv="clr-namespace:NovaDM.Converters"
+                 Title="NovaDM" Width="1180" Height="680" MinWidth="880" MinHeight="460"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica"
+                 WindowCornerPreference="Round" WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <conv:FileGlyphConverter x:Key="FileGlyph" />
+
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="StatusCellText" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Setter Property="ToolTip" Value="{Binding ErrorMessage}" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="NovaDM" />
+
+        <!-- Toolbar -->
+        <Border Grid.Row="1" Padding="12,6" BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <ui:Button Appearance="Primary" Content="Add URL" Click="Add_Click" Margin="0,0,10,0">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Add24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" Content="Resume" Click="Resume_Click" Margin="0,0,4,0">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Play24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" Content="Pause" Click="Pause_Click" Margin="0,0,4,0">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Pause24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" Content="Stop" Click="Stop_Click" Margin="0,0,4,0">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Stop24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" Content="Delete" Click="Delete_Click" Margin="0,0,4,0">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Delete24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" Content="Settings" Click="Settings_Click">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Settings24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <ui:TextBox x:Name="SearchBox" Width="240" PlaceholderText="Search downloads"
+                                VerticalAlignment="Center" TextChanged="SearchBox_TextChanged" />
+                    <ui:Button x:Name="ThemeButton" Appearance="Transparent" Margin="8,0,0,0"
+                               ToolTip="Switch between dark and light mode" Click="Theme_Click">
+                        <Grid>
+                            <ui:SymbolIcon x:Name="MoonIcon" Symbol="WeatherMoon24" />
+                            <ui:SymbolIcon x:Name="SunIcon" Symbol="WeatherSunny24" Visibility="Collapsed" />
+                        </Grid>
+                    </ui:Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Sidebar + grid -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="210" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <ListBox x:Name="CategoryList" Grid.Column="0" Margin="8,8,4,8" Background="Transparent"
+                     BorderThickness="0" SelectionChanged="CategoryList_SelectionChanged">
+                <ListBoxItem Tag="All">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Apps24" Margin="0,0,12,0" />
+                        <TextBlock Text="All downloads" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Video">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Video24" Margin="0,0,12,0" />
+                        <TextBlock Text="Video" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Music">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="MusicNote124" Margin="0,0,12,0" />
+                        <TextBlock Text="Music" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Documents">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Document24" Margin="0,0,12,0" />
+                        <TextBlock Text="Documents" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Compressed">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="FolderZip24" Margin="0,0,12,0" />
+                        <TextBlock Text="Compressed" />
+                    </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Tag="Programs">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="AppGeneric24" Margin="0,0,12,0" />
+                        <TextBlock Text="Programs" />
+                    </StackPanel>
+                </ListBoxItem>
+            </ListBox>
+
+            <Grid Grid.Column="1">
+                <DataGrid x:Name="DownloadsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                          SelectionMode="Extended" CanUserAddRows="False" CanUserDeleteRows="False"
+                          HeadersVisibility="Column" RowHeaderWidth="0" GridLinesVisibility="None"
+                          RowHeight="48" Margin="4,8,12,8" Background="Transparent"
+                          MouseDoubleClick="DownloadsGrid_MouseDoubleClick"
+                          PreviewMouseRightButtonDown="DownloadsGrid_PreviewMouseRightButtonDown"
+                          KeyDown="DownloadsGrid_KeyDown">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open file" Click="OpenFile_Click" />
+                            <MenuItem Header="Open folder" Click="OpenFolder_Click" />
+                            <MenuItem Header="Copy link" Click="CopyLink_Click" />
+                            <Separator />
+                            <MenuItem Header="Resume" Click="Resume_Click" />
+                            <MenuItem Header="Pause" Click="Pause_Click" />
+                            <MenuItem Header="Delete..." Click="Delete_Click" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="File Name" Width="3*" MinWidth="220">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Grid VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Category, Converter={StaticResource FileGlyph}}"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18"
+                                                   Width="30" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding FileName}" ToolTip="{Binding FileName}"
+                                                   Style="{StaticResource CellText}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="95"
+                                            ElementStyle="{StaticResource CellText}" />
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105"
+                                            ElementStyle="{StaticResource StatusCellText}" />
+
+                        <DataGridTemplateColumn Header="Progress" Width="2*" MinWidth="170">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                                        <controls:SegmentedProgressBar Item="{Binding}" Height="8"
+                                            FillBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                                            SuccessBrush="{DynamicResource SystemFillColorSuccessBrush}"
+                                            ErrorBrush="{DynamicResource SystemFillColorCriticalBrush}"
+                                            PausedBrush="{DynamicResource SystemFillColorCautionBrush}" />
+                                        <TextBlock Margin="0,4,0,0" FontSize="11" Opacity="0.7"
+                                                   Text="{Binding ProgressPercent, StringFormat={}{0:0.0}%}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTextColumn Header="Transfer Rate" Binding="{Binding SpeedText}" Width="110"
+                                            ElementStyle="{StaticResource CellText}" />
+                        <DataGridTextColumn Header="Time Left" Binding="{Binding TimeLeftText}" Width="95"
+                                            ElementStyle="{StaticResource CellText}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock x:Name="EmptyText" Text="No downloads here yet. Click Add URL to start."
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.55"
+                           IsHitTestVisible="False" />
+            </Grid>
+        </Grid>
+
+        <!-- Status bar -->
+        <Border Grid.Row="3" Padding="16,6" BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+            <DockPanel>
+                <TextBlock x:Name="SpeedText" DockPanel.Dock="Right" Opacity="0.8" />
+                <TextBlock x:Name="CountText" Opacity="0.8" />
+            </DockPanel>
+        </Border>
+    </Grid>
+    </ui:FluentWindow>
