@@ -272,7 +272,7 @@ public sealed class YtDlpService
     {
         var args = new List<string>
         {
-            "--ignore-config", "--no-colors", "--newline", "--progress",
+            "--ignore-config", "--no-colors", "--newline", "--progress", "--encoding", "utf-8",
             "--windows-filenames",
             r.AllowPlaylist ? "--yes-playlist" : "--no-playlist",
             "--progress-template", ProgressTemplate,
