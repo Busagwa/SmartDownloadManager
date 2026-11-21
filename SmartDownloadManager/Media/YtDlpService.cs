@@ -289,6 +289,7 @@ public sealed class YtDlpService
         };
 
         string? ffmpegDir = ToolLocator.FfmpegDirectory;
+        bool canMergeStreams = ffmpegDir is not null;
         if (ffmpegDir is not null)
         {
             args.Add("--ffmpeg-location");
@@ -309,10 +310,17 @@ public sealed class YtDlpService
         {
             string selector = !string.IsNullOrWhiteSpace(r.FormatSelector)
                 ? r.FormatSelector
-                : r.MaxHeight is int h
-                    ? $"bv*[height<={h}]+ba/b[height<={h}]/b"
-                    : "bv*+ba/b";
-            args.AddRange(new[] { "-f", selector, "--merge-output-format", r.MergeContainer });
+                : canMergeStreams
+                    ? r.MaxHeight is int h
+                        ? $"bv*[height<={h}]+ba/b[height<={h}]/b"
+                        : "bv*+ba/b"
+                    : r.MaxHeight is int combinedHeight
+                        ? $"b[height<={combinedHeight}]/b"
+                        : "b";
+            args.Add("-f");
+            args.Add(selector);
+            if (canMergeStreams)
+                args.AddRange(new[] { "--merge-output-format", r.MergeContainer });
         }
 
         AddNetworkArgs(args, r.Network);
