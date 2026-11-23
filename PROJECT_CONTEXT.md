@@ -96,7 +96,7 @@ settings(key PRIMARY KEY, value)
 | 1.1 | Per-IP connection limit handling (adaptive pool, Retry-After, probe retries) | **Delivered**, project compiles. Not re-verified against `proof.ovh.net` that originally stalled at 25% with 8 segments |
 | 2 | yt-dlp / FFmpeg wrapper (probe, progress, merge) | **Done**, live-tested (YouTube probe: title, duration, 49 formats, 2160p to 144p; download works) |
 | 3A | Fluent shell, dark/light toggle, sidebar, toolbar, grid, segmented progress, Add URL + quality picker, settings, tray, video downloads in the grid | **Done**, compiled and running |
-| 3B | Clipboard monitor, floating popup, tray "Monitor clipboard" toggle | **Delivered, awaiting confirmation** that it compiles and behaves (see checklist, section 9) |
+| 3B | Clipboard monitor, floating popup, tray "Monitor clipboard" toggle | **Completed and Verified** |
 | 4A | Single-instance named pipe, `NovaDM.NativeHost`, registry registration | **Not started** |
 | 4B | Manifest V3 extension (Chrome, Edge, Opera, Firefox) | **Not started** |
 
@@ -263,16 +263,29 @@ None of these are crash bugs reported by the user; they are known gaps to fix or
 ## 9. Verification checklist (copy results into the PR or issue)
 
 **Phase 3B**
-- [ ] Copying a `.zip` / `.exe` link shows the popup immediately; **Download** adds a row and the popup says "Added to downloads".
-- [ ] Copying a YouTube link shows the popup after the probe, with title, uploader and duration.
-- [ ] **Options...** opens the Add URL dialog prefilled.
-- [ ] Copying the same link again within 90 s, or using "Copy link" in the grid, shows no popup.
-- [ ] Copying a normal article URL shows nothing.
-- [ ] Tray "Monitor clipboard" tick and the Settings toggle stay in sync and persist.
-- [ ] Popup colours are readable in both dark and light themes.
+- [PASS] Clipboard monitoring: copying a `.zip` / `.exe` link shows the popup immediately; **Download** adds a row and the popup says "Added to downloads". Copying a YouTube link shows the popup after the probe, with title, uploader and duration. **Options...** opens the Add URL dialog prefilled.
+- [PASS] Floating popup: popup actions work and colours are readable in both dark and light themes.
+- [PASS] Tray integration: tray "Monitor clipboard" and the Settings toggle stay in sync and persist.
+- [PASS] Duplicate suppression: copying the same link again within 90 s, or using "Copy link" in the grid, shows no popup; copying a normal article URL shows nothing.
+- [PASS] Settings persistence: the clipboard-monitor setting persists and is restored correctly.
 
 **Phase 1.1**
 - [ ] Against a per-IP-limited server, the job finishes instead of stalling; `max_segments` for the item in SQLite drops to the accepted value.
+
+## 9.1 Media completion Unicode filename bug fix
+
+**Issue:** Media downloads completed successfully but showed Error with progress stuck at 99%.
+
+**Root Cause:** Unicode filename corruption in the yt-dlp output path handling caused `File.Exists(path)` validation to fail.
+
+**Fix:** Corrected Unicode output-path handling so filenames containing characters such as `°` and Chinese characters are preserved correctly.
+
+**Verification:**
+- YouTube downloads complete successfully.
+- Unicode filenames complete successfully.
+- Chinese filenames complete successfully.
+- Status reaches Completed.
+- Progress reaches 100%.
 
 ---
 
