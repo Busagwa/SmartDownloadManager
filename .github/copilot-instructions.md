@@ -30,6 +30,8 @@ Use 4-space indentation.
 Use braces on new lines.
 Use _camelCase for private fields.
 Use Async suffix for async methods.
+For all Git operations in this workspace, use the explicit Visual Studio-bundled Git executable at `C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\Git\cmd\git.exe` instead of relying on PATH.
+
 UI Rules
 All UI actions go through DownloadCoordinator.
 Do not call DownloadManager directly from windows.
