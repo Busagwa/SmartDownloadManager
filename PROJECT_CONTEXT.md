@@ -130,32 +130,31 @@ settings(key PRIMARY KEY, value)
 - Real app icon (.ico) and installer; start with Windows; update checker; yt-dlp self-update UI (`YtDlpService.UpdateAsync` already exists).
 - Localization (Arabic support is a reasonable first target), accessibility pass, unit tests, CI.
 
-## Phase 4A
+### Phase 4A
 
-**Milestone 1:** Completed
+**Status:** In Progress
 
-IPC Foundation
+**Completed**
 
-**Implemented:**
-- `PipeNames.cs`
-- `PipeMessageContracts.cs`
-- `PipeMessageSerializer.cs`
-- `PipeFrameCodec.cs`
+**Milestone 1:**
+- IPC contracts
+- Frame codec
+- Serialization
 
-**Status:**
-- Build successful
-- No regressions detected
+**Milestone 2:**
+- Single-instance mutex
+- Secondary-instance rejection
 
-### Milestone 2
-Single-instance mutex
-
-**Status:** Completed
+**Milestone 3:**
+- `PipeSecurity`
+- `NamedPipeServer`
+- `NamedPipeClient`
 
 **Verified:**
-- Single-instance mutex operational
-- Secondary instances exit correctly
-- Tray functionality unchanged
-- Download engine regression tested
+- Builds successfully
+- Existing download pipeline unaffected
+- Tray integration unaffected
+- Single-instance behavior verified manually
 
 ---
 
