@@ -170,6 +170,14 @@ The primary instance hosts the named-pipe transport. Secondary launches forward 
 - Duplicate Add URL dialog requests are ignored while a dialog is open
 - IPC activation and AddUrl operations are fully awaited through the WPF dispatcher
 
+**Milestone 7:**
+- Graceful, idempotent IPC shutdown through `NamedPipeServer.StopAsync` / `DisposeAsync`
+- New pipe connections are rejected once shutdown begins
+- Active pipe waits, frame operations, and application handlers receive cancellation
+- Application shutdown awaits pipe disposal before releasing `InstanceMutex`
+- Normal tray Exit, session ending, and startup-failure cleanup use the same IPC shutdown path
+- Existing close-to-tray, download shutdown, and clipboard monitoring behavior is preserved
+
 **Verified:**
 - Builds successfully
 - IPC request dispatch builds successfully
@@ -179,6 +187,8 @@ The primary instance hosts the named-pipe transport. Secondary launches forward 
 - Single-instance behavior verified manually
 - IPC UI routing implementation builds successfully
 - Manual verification remains required for minimized/tray activation, direct/media URL routing, and duplicate dialog suppression
+- Graceful IPC shutdown implementation builds successfully
+- Manual verification remains required for active IPC cancellation and mutex release during exit
 
 ---
 

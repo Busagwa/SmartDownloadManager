@@ -154,6 +154,7 @@ public partial class MainWindow : FluentWindow
         try { await _coordinator.ShutdownAsync(); } catch { }
         _prompts.Dispose();
         _tray.Dispose();
+        if (Application.Current is App app) await app.ShutdownIpcAsync();
         Application.Current.Shutdown();
     }
 

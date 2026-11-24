@@ -11,6 +11,7 @@ public partial class App : Application
     private InstanceMutex? _instanceMutex;
     private NamedPipeServer? _pipeServer;
     private bool _ready;
+    private Task? _shutdownTask;
 
     public DownloadCoordinator Coordinator { get; } = new();
 
@@ -56,27 +57,33 @@ public partial class App : Application
         catch (Exception ex)
         {
             MessageBox.Show(ex.ToString(), "NovaDM failed to start", MessageBoxButton.OK, MessageBoxImage.Error);
-            if (_pipeServer is not null)
-            {
-                _ = _pipeServer.DisposeAsync();
-                _pipeServer = null;
-            }
-            _instanceMutex?.Dispose();
-            _instanceMutex = null;
+            await ShutdownIpcAsync();
             Shutdown();
         }
     }
 
-    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    protected override async void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
-        try { Task.Run(() => Coordinator.ShutdownAsync()).GetAwaiter().GetResult(); } catch { }
+        try { await Coordinator.ShutdownAsync(); } catch { }
+        await ShutdownIpcAsync();
+    }
+
+    public Task ShutdownIpcAsync()
+    {
+        return _shutdownTask ??= ShutdownIpcCoreAsync();
+    }
+
+    private async Task ShutdownIpcCoreAsync()
+    {
         _ready = false;
         if (_pipeServer is not null)
         {
-            _ = _pipeServer.DisposeAsync();
-            _pipeServer = null;
+            try { await _pipeServer.DisposeAsync().ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+            finally { _pipeServer = null; }
         }
+
         _instanceMutex?.Dispose();
         _instanceMutex = null;
     }
