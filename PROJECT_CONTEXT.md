@@ -97,7 +97,7 @@ settings(key PRIMARY KEY, value)
 | 2 | yt-dlp / FFmpeg wrapper (probe, progress, merge) | **Done**, live-tested (YouTube probe: title, duration, 49 formats, 2160p to 144p; download works) |
 | 3A | Fluent shell, dark/light toggle, sidebar, toolbar, grid, segmented progress, Add URL + quality picker, settings, tray, video downloads in the grid | **Done**, compiled and running |
 | 3B | Clipboard monitor, floating popup, tray "Monitor clipboard" toggle | **Completed and Verified** |
-| 4A | Single-instance named pipe, `NovaDM.NativeHost`, registry registration | **Not started** |
+| 4A | Single-instance named pipe and desktop IPC | **Complete** |
 | 4B | Manifest V3 extension (Chrome, Edge, Opera, Firefox) | **Not started** |
 
 ### Implemented features
