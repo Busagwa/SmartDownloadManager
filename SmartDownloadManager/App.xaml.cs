@@ -117,11 +117,13 @@ public partial class App : Application
             {
                 byte[] responseBytes = await client.SendAsync(requestBytes, TimeSpan.FromSeconds(2));
                 PipeResponse response = PipeMessageSerializer.DeserializeResponse(responseBytes);
+                if (response.RequestId != request.RequestId)
+                    throw new InvalidDataException("The primary instance returned a mismatched IPC response.");
                 if (!response.Success)
                     throw new InvalidOperationException(response.ErrorMessage ?? "The primary instance rejected the request.");
                 return;
             }
-            catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException or InvalidDataException)
             {
                 lastError = ex;
                 await Task.Delay(TimeSpan.FromMilliseconds(100));

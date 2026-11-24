@@ -22,6 +22,9 @@ public sealed class NamedPipeServer : IAsyncDisposable
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
+        if (Volatile.Read(ref _stopping) != 0)
+            throw new ObjectDisposedException(nameof(NamedPipeServer));
+
         if (Interlocked.Exchange(ref _started, 1) != 0)
             throw new InvalidOperationException("The named-pipe server has already been started.");
 

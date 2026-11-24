@@ -132,7 +132,7 @@ settings(key PRIMARY KEY, value)
 
 ### Phase 4A
 
-**Status:** In Progress
+**Status:** Complete
 
 **Completed**
 
@@ -189,6 +189,21 @@ The primary instance hosts the named-pipe transport. Secondary launches forward 
 - Manual verification remains required for minimized/tray activation, direct/media URL routing, and duplicate dialog suppression
 - Graceful IPC shutdown implementation builds successfully
 - Manual verification remains required for active IPC cancellation and mutex release during exit
+
+**Milestone 8: Phase 4A validation and hardening:**
+- Reviewed IPC contracts, framing, serialization, request dispatch, named-pipe client/server lifecycle, startup handoff, shutdown cleanup, timeout behavior, and mutex ownership.
+- Confirmed frame and message size limits, protocol/version checks, request ID requirements, HTTP/HTTPS URL validation, sanitized dispatcher failures, cancellation propagation, and bounded secondary connection retries.
+- Hardened `NamedPipeServer` so it rejects startup after shutdown begins.
+- Hardened secondary startup handoff so it rejects mismatched response IDs instead of accepting an unrelated response.
+- No changes were required to download persistence, resume behavior, tray behavior, or clipboard monitoring.
+
+**Phase 4A validation report:**
+- Build: passed after Milestone 8 changes.
+- Previously verified manually: large media completion, persistence and resume across restart, single-instance behavior, tray activation, IPC startup, UI activation, URL routing, and named-pipe communication.
+- Residual manual checks: stop the application while a secondary IPC request is active, confirm the request is cancelled or fails cleanly, confirm a new secondary launch can acquire the mutex after exit, and confirm tray/clipboard behavior remains available after normal startup and shutdown cycles.
+- Deferred by scope: NativeHost, browser integration, cookie handling, and registry changes.
+
+Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 
 ---
 
