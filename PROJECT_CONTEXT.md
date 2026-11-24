@@ -163,6 +163,13 @@ Dispatches `Activate`, `Health`, and `AddUrl` through the application bridge.
 
 The primary instance hosts the named-pipe transport. Secondary launches forward `Activate` or `AddUrl` requests and exit. NativeHost, browser integration, cookies, and registry changes remain deferred.
 
+**Milestone 6:**
+- Dispatcher-safe UI activation and AddUrl routing
+- Activation restores the main window from minimized and tray-hidden states
+- Direct download and media URLs route through the existing Add URL dialog
+- Duplicate Add URL dialog requests are ignored while a dialog is open
+- IPC activation and AddUrl operations are fully awaited through the WPF dispatcher
+
 **Verified:**
 - Builds successfully
 - IPC request dispatch builds successfully
@@ -170,6 +177,8 @@ The primary instance hosts the named-pipe transport. Secondary launches forward 
 - Existing download pipeline unaffected
 - Tray integration unaffected
 - Single-instance behavior verified manually
+- IPC UI routing implementation builds successfully
+- Manual verification remains required for minimized/tray activation, direct/media URL routing, and duplicate dialog suppression
 
 ---
 

@@ -30,6 +30,7 @@ public partial class MainWindow : FluentWindow
     private string _category = "All";
     private bool _exiting;
     private bool _trayHintShown;
+    private bool _addDialogOpen;
 
     public MainWindow(DownloadCoordinator coordinator)
     {
@@ -75,9 +76,49 @@ public partial class MainWindow : FluentWindow
     // ------------------------------------------------------------ public hooks (tray now, clipboard popup in 3B)
     public async Task ShowAddDialogAsync(string? initialUrl = null)
     {
+        if (_addDialogOpen) return;
+        _addDialogOpen = true;
+
+        try
+        {
+            await ShowAddDialogCoreAsync(initialUrl);
+        }
+        finally
+        {
+            _addDialogOpen = false;
+        }
+    }
+
+    public async Task ActivateFromIpcAsync()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            await Dispatcher.InvokeAsync(ShowFromTray);
+            return;
+        }
+
+        ShowFromTray();
+    }
+
+    public async Task ShowAddDialogFromIpcAsync(string url)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+
+        if (!Dispatcher.CheckAccess())
+        {
+            await Dispatcher.InvokeAsync(() => ShowAddDialogFromIpcAsync(url)).Task.Unwrap();
+            return;
+        }
+
+        ShowFromTray();
+        await ShowAddDialogAsync(url);
+    }
+
+    private async Task ShowAddDialogCoreAsync(string? initialUrl)
+    {
         var dialog = new AddDownloadWindow(_coordinator.YtDlp, _coordinator.DefaultDirectory,
-            _coordinator.DefaultSegments, initialUrl)
-        { Owner = this };
+                _coordinator.DefaultSegments, initialUrl)
+            { Owner = this };
 
         if (dialog.ShowDialog() != true || dialog.Result is not { } result) return;
 

@@ -1,7 +1,6 @@
 ﻿using NovaDM.IPC;
 using NovaDM.Services;
 using System.IO;
-using System.Text.Json;
 using System.Windows;
 using Wpf.Ui;
 
@@ -40,14 +39,14 @@ public partial class App : Application
             var bridge = new IpcApplicationBridge(
                 activateAsync: cancellationToken =>
                 {
-                    window.ShowFromTray();
-                    return ValueTask.CompletedTask;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return new ValueTask(window.ActivateFromIpcAsync());
                 },
                 isReadyAsync: _ => ValueTask.FromResult(_ready),
-                addUrlAsync: async (payload, cancellationToken) =>
+                addUrlAsync: (payload, cancellationToken) =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    await Dispatcher.InvokeAsync(() => window.ShowAddDialogAsync(payload.Url));
+                    return new ValueTask(window.ShowAddDialogFromIpcAsync(payload.Url));
                 });
             var dispatcher = new PipeRequestDispatcher(bridge);
             _pipeServer = new NamedPipeServer(dispatcher.DispatchAsync);
