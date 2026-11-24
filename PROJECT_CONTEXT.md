@@ -156,9 +156,17 @@ settings(key PRIMARY KEY, value)
 
 Dispatches `Activate`, `Health`, and `AddUrl` through the application bridge.
 
+**Milestone 5:**
+- Primary-instance named-pipe server startup
+- Secondary-instance IPC handoff
+- Startup readiness and shutdown cleanup
+
+The primary instance hosts the named-pipe transport. Secondary launches forward `Activate` or `AddUrl` requests and exit. NativeHost, browser integration, cookies, and registry changes remain deferred.
+
 **Verified:**
 - Builds successfully
 - IPC request dispatch builds successfully
+- Primary and secondary startup integration builds successfully
 - Existing download pipeline unaffected
 - Tray integration unaffected
 - Single-instance behavior verified manually
