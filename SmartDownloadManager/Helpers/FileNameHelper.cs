@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-using System.Text;
-
 namespace NovaDM.Helpers;
 
 public static class FileNameHelper
