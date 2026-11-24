@@ -117,8 +117,7 @@ settings(key PRIMARY KEY, value)
 
 ### Pending features
 
-**Phase 4 (browser integration)**
-- Single-instance enforcement plus a named-pipe server in the main app (also needed so the native host can reach the running instance).
+**Phase 4B (browser integration)**
 - `NovaDM.NativeHost` console project (stdio native messaging protocol) forwarding JSON to the app's pipe.
 - Registry registration of the native host for Chrome, Edge, Opera (Chromium) and Firefox, with generated host manifest JSON.
 - MV3 extension: intercept browser downloads, media sniffing, floating overlay button on pages, popup UI, cookie / referer / user-agent forwarding.
@@ -290,7 +289,7 @@ None of these are crash bugs reported by the user; they are known gaps to fix or
 7. **Speed limit is not global across engines:** the `RateLimiter` is shared by HTTP downloads only; each yt-dlp process gets its own `--limit-rate`.
 8. **Thumbnails:** WPF cannot decode WebP, so some video thumbnails in the Add dialog stay blank (harmless).
 9. **Playlists are rejected** with a message; only single videos are supported.
-10. **No single-instance guard:** two app instances would share one SQLite file and both write to the tray. Needed anyway for Phase 4.
+10. **Single-instance IPC validation:** `InstanceMutex`, named-pipe transport, and secondary-instance handoff are implemented in Phase 4A; continue regression testing startup, shutdown, mutex release, and concurrent requests.
 11. **Category filter staleness:** when a media file name changes on completion, the grid is refreshed on `DownloadFinished` and on category change, not on every property change.
 12. **Media items after restart** show percent derived from stored bytes (the in-memory `MediaPercent` is not persisted).
 13. **Assumptions to re-check if they break:** WPF-UI is 4.x (3.x puts `SymbolRegular` etc. in a different namespace); Hardcodet namespace is `Hardcodet.Wpf.TaskbarNotification`.
@@ -302,13 +301,15 @@ None of these are crash bugs reported by the user; they are known gaps to fix or
 
 1. **Verify Phase 3B** with the checklist in section 9; fix anything that fails.
 2. **Verify Phase 1.1** against a connection-limited server and watch `MaxSegments` shrink in the DB.
-3. **Phase 4A, desktop side:**
-   - Add a single-instance mutex plus a **named-pipe server** in the main app (e.g. pipe `NovaDM.Ipc`); a second launch should forward its arguments and exit.
-   - Create project `NovaDM.NativeHost` (console, .NET 10, self-contained single file) implementing the native messaging stdio protocol: 4-byte little-endian length prefix, UTF-8 JSON, and forwarding each message to the pipe.
-   - Registry registration at install / first run (HKCU, no admin): Chrome `HKCU\Software\Google\Chrome\NativeMessagingHosts\<host>`, Edge `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\<host>`, Opera uses the Chrome key, Firefox `HKCU\Software\Mozilla\NativeMessagingHosts\<host>`. Value = full path of the host manifest JSON.
-   - Host manifest: Chromium uses `allowed_origins` (`chrome-extension://<id>/`), Firefox uses `allowed_extensions`.
-4. **Phase 4B, extension:** background (service worker in Chromium / event-page scripts in Firefox) listening to `downloads.onCreated`, `webRequest.onHeadersReceived` (non-blocking) for sniffing `.mp4 .m3u8 .mpd` and media content types; content script for the floating overlay; `chrome.cookies` for cookie forwarding; `connectNative` / `sendNativeMessage` to the host.
-5. Hook incoming extension messages to `LinkPromptService.PromptAsync(url, referer, cookie, userAgent, force: true)` and `DownloadCoordinator.AddAsync` on the UI thread (`Application.Current.Dispatcher`).
+3. **Phase 4B, browser integration:**
+    - Create project `NovaDM.NativeHost` (console, .NET 10, self-contained single file) implementing the native messaging protocol: 4-byte little-endian length prefix, UTF-8 JSON, validation, timeouts, and forwarding each message to the existing desktop pipe.
+    - Define the browser-to-app message contracts for ping, activation, direct downloads, and media requests, including versioning, request IDs, bounded fields, and sanitized errors.
+    - Generate browser manifests: Chromium uses `allowed_origins` (`chrome-extension://<id>/`), Firefox uses `allowed_extensions`.
+    - Add per-user registry registration at install or explicit setup (HKCU, no admin): Chrome `HKCU\Software\Google\Chrome\NativeMessagingHosts\<host>`, Edge `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\<host>`, Opera uses the Chromium registration model, and Firefox `HKCU\Software\Mozilla\NativeMessagingHosts\<host>`. Values point to the full host manifest paths.
+    - Implement the browser extension background layer (service worker in Chromium / compatible Firefox background scripts) using `connectNative` / `sendNativeMessage`.
+    - Add browser download interception and media detection through `downloads.onCreated`, non-blocking `webRequest` handling for `.mp4`, `.m3u8`, `.mpd`, and media content types, plus the content-script floating overlay.
+    - Hook incoming extension messages to `LinkPromptService.PromptAsync(url, referer, cookie, userAgent, force: true)` and `DownloadCoordinator.AddAsync` on the UI thread (`Application.Current.Dispatcher`).
+    - Add scoped cookie forwarding only after security review; keep browser cookies transient, avoid logging them, and do not expand plaintext persistence without an approved protection strategy.
 
 ### Draft native messaging protocol (app <-> extension)
 
@@ -327,7 +328,7 @@ None of these are crash bugs reported by the user; they are known gaps to fix or
 
 ## 8. Roadmap
 
-- **v0.4 (Phase 4):** single instance + IPC, native host, extension for Chrome / Edge / Opera / Firefox, overlay button, download interception.
+- **v0.4 (Phase 4A):** single-instance desktop IPC (complete). **Phase 4B:** NativeHost, manifests, registry registration, browser extension, overlay button, and download interception.
 - **v0.5:** scheduler and queues, category folders, playlist and batch downloads, proxy / auth, shutdown-when-done.
 - **v0.6:** installer (MSIX or Inno Setup) bundling `Tools\`, auto-start with Windows, update checker, yt-dlp update UI, real icon.
 - **v1.0:** localization (including Arabic / RTL), accessibility, unit and integration tests (engine with a local test HTTP server), CI build, extension store listings.
