@@ -150,8 +150,15 @@ settings(key PRIMARY KEY, value)
 - `NamedPipeServer`
 - `NamedPipeClient`
 
+**Milestone 4:**
+- `IpcApplicationBridge`
+- `PipeRequestDispatcher`
+
+Dispatches `Activate`, `Health`, and `AddUrl` through the application bridge.
+
 **Verified:**
 - Builds successfully
+- IPC request dispatch builds successfully
 - Existing download pipeline unaffected
 - Tray integration unaffected
 - Single-instance behavior verified manually

@@ -1,0 +1,30 @@
+namespace NovaDM.IPC;
+
+public sealed class IpcApplicationBridge
+{
+    private readonly Func<CancellationToken, ValueTask> _activateAsync;
+    private readonly Func<CancellationToken, ValueTask<bool>> _isReadyAsync;
+    private readonly Func<AddUrlPayload, CancellationToken, ValueTask> _addUrlAsync;
+
+    public IpcApplicationBridge(
+        Func<CancellationToken, ValueTask> activateAsync,
+        Func<CancellationToken, ValueTask<bool>> isReadyAsync,
+        Func<AddUrlPayload, CancellationToken, ValueTask> addUrlAsync)
+    {
+        _activateAsync = activateAsync ?? throw new ArgumentNullException(nameof(activateAsync));
+        _isReadyAsync = isReadyAsync ?? throw new ArgumentNullException(nameof(isReadyAsync));
+        _addUrlAsync = addUrlAsync ?? throw new ArgumentNullException(nameof(addUrlAsync));
+    }
+
+    public ValueTask ActivateAsync(CancellationToken cancellationToken) =>
+        _activateAsync(cancellationToken);
+
+    public ValueTask<bool> IsReadyAsync(CancellationToken cancellationToken) =>
+        _isReadyAsync(cancellationToken);
+
+    public ValueTask AddUrlAsync(AddUrlPayload payload, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        return _addUrlAsync(payload, cancellationToken);
+    }
+}
