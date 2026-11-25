@@ -30,17 +30,21 @@ internal static class Program
 
     private static async Task RunAsync(Stream input, Stream output, CancellationToken cancellationToken)
     {
+        var bridge = new NovaDmBridge();
         while (true)
         {
             byte[]? frame = await ReadFrameAsync(input, cancellationToken);
             if (frame is null) return;
 
-            NativeMessageResponse response = CreateResponse(frame);
+            NativeMessageResponse response = await CreateResponseAsync(bridge, frame, cancellationToken);
             await WriteFrameAsync(output, response, cancellationToken);
         }
     }
 
-    private static NativeMessageResponse CreateResponse(ReadOnlyMemory<byte> frame)
+    private static async Task<NativeMessageResponse> CreateResponseAsync(
+        NovaDmBridge bridge,
+        ReadOnlyMemory<byte> frame,
+        CancellationToken cancellationToken)
     {
         NativeMessageRequest? request = null;
         try
@@ -51,11 +55,7 @@ internal static class Program
             if (request is null)
                 throw new InvalidDataException("The native messaging request is empty.");
 
-            NativeMessageValidation.ValidateRequest(request);
-            return NativeMessageResponse.Failed(
-                request.RequestId,
-                "not_implemented",
-                "The requested native messaging operation is not available yet.");
+            return await bridge.HandleAsync(request, cancellationToken);
         }
         catch (JsonException ex)
         {
@@ -70,6 +70,27 @@ internal static class Program
                 request?.RequestId ?? Guid.NewGuid(),
                 "invalid_request",
                 ex.Message);
+        }
+        catch (TimeoutException)
+        {
+            return NativeMessageResponse.Failed(
+                request?.RequestId ?? Guid.NewGuid(),
+                "desktop_timeout",
+                "NovaDM did not respond within the allowed time.");
+        }
+        catch (IOException)
+        {
+            return NativeMessageResponse.Failed(
+                request?.RequestId ?? Guid.NewGuid(),
+                "desktop_unavailable",
+                "NovaDM is not available.");
+        }
+        catch (Exception)
+        {
+            return NativeMessageResponse.Failed(
+                request?.RequestId ?? Guid.NewGuid(),
+                "request_failed",
+                "NovaDM could not complete the request.");
         }
     }
 

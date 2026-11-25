@@ -7,4 +7,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Include="..\SmartDownloadManager\IPC\NamedPipeClient.cs" Link="IPC\NamedPipeClient.cs" />
+    <Compile Include="..\SmartDownloadManager\IPC\PipeFrameCodec.cs" Link="IPC\PipeFrameCodec.cs" />
+    <Compile Include="..\SmartDownloadManager\IPC\PipeMessageContracts.cs" Link="IPC\PipeMessageContracts.cs" />
+    <Compile Include="..\SmartDownloadManager\IPC\PipeMessageSerializer.cs" Link="IPC\PipeMessageSerializer.cs" />
+    <Compile Include="..\SmartDownloadManager\IPC\PipeNames.cs" Link="IPC\PipeNames.cs" />
+  </ItemGroup>
+
 </Project>

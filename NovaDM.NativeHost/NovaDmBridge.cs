@@ -1,0 +1,82 @@
+using System.Text.Json;
+using NovaDM.IPC;
+
+namespace NovaDM.NativeHost;
+
+internal sealed class NovaDmBridge
+{
+    private static readonly TimeSpan PipeTimeout = TimeSpan.FromSeconds(2);
+
+    public async Task<NativeMessageResponse> HandleAsync(
+        NativeMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        NativeMessageValidation.ValidateRequest(request);
+
+        if (request.MessageType == NativeMessageType.Hello)
+        {
+            JsonElement helloPayload = JsonSerializer.SerializeToElement(
+                new { protocolVersion = NativeMessageProtocol.CurrentVersion },
+                NativeMessageProtocol.JsonOptions);
+            return NativeMessageResponse.Succeeded(request.RequestId, helloPayload);
+        }
+
+        PipeRequest pipeRequest = CreatePipeRequest(request);
+        byte[] responseBytes = await new NamedPipeClient().SendAsync(
+            PipeMessageSerializer.SerializeRequest(pipeRequest),
+            PipeTimeout,
+            cancellationToken);
+        PipeResponse pipeResponse = PipeMessageSerializer.DeserializeResponse(responseBytes);
+
+        if (pipeResponse.RequestId != pipeRequest.RequestId)
+            throw new InvalidDataException("The NovaDM response ID did not match the request.");
+
+        JsonElement? payload = pipeResponse.Payload is null
+            ? null
+            : JsonSerializer.SerializeToElement(pipeResponse.Payload, NativeMessageProtocol.JsonOptions);
+
+        return pipeResponse.Success
+            ? NativeMessageResponse.Succeeded(request.RequestId, payload)
+            : NativeMessageResponse.Failed(
+                request.RequestId,
+                pipeResponse.ErrorCode ?? "request_failed",
+                pipeResponse.ErrorMessage ?? "NovaDM could not complete the request.");
+    }
+
+    private static PipeRequest CreatePipeRequest(NativeMessageRequest request)
+    {
+        return request.MessageType switch
+        {
+            NativeMessageType.Health => new PipeRequest
+            {
+                MessageType = PipeMessageType.Health,
+                Payload = new HealthPayload()
+            },
+            NativeMessageType.Activate => new PipeRequest
+            {
+                MessageType = PipeMessageType.Activate,
+                Payload = new ActivatePayload()
+            },
+            NativeMessageType.AddUrl => new PipeRequest
+            {
+                MessageType = PipeMessageType.AddUrl,
+                Payload = DeserializeAddUrlPayload(request.Payload)
+            },
+            _ => throw new InvalidDataException("The native messaging type is not supported.")
+        };
+    }
+
+    private static AddUrlPayload DeserializeAddUrlPayload(JsonElement? payload)
+    {
+        if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("The AddUrl payload is required.");
+
+        return element.Deserialize<NativeAddUrlPayload>(NativeMessageProtocol.JsonOptions) is { } nativePayload
+            ? new AddUrlPayload
+            {
+                Url = nativePayload.Url,
+                StartImmediately = nativePayload.StartImmediately
+            }
+            : throw new InvalidDataException("The AddUrl payload is invalid.");
+    }
+}
