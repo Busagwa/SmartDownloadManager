@@ -5,6 +5,13 @@ SmartDownloadManager/obj/
 NovaDM.NativeHost/bin/
 NovaDM.NativeHost/obj/
 
+# Publish output. Browser manifests are generated into %LOCALAPPDATA%\NovaDM\NativeHost by
+# `NovaDM.NativeHost.exe --register` and must never be committed or hand-edited: a stale,
+# hand-edited template in the publish folder is what produced a placeholder origin and a
+# double-escaped host path.
+Release/
+NovaDM.NativeHost/Manifests/
+
 SmartDownloadManager/Tools/ffmpeg.exe
 SmartDownloadManager/Tools/yt-dlp.exe
 

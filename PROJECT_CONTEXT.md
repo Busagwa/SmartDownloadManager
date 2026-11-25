@@ -224,13 +224,17 @@ Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 - Forwarded `Health`, `Activate`, and `AddUrl` through the existing desktop IPC layer.
 - Handled `Hello` locally and returned sanitized timeout and desktop-unavailable responses.
 
-**Milestone 3: Browser Manifest and Registration Foundation — Complete**
+**Milestone 3: Browser Manifest and Registration Foundation — Corrected in Phase 4C Sprint 1**
 - Added manifest generation for Chromium `allowed_origins` and Firefox `allowed_extensions`.
 - Added explicit per-user `HKCU` registration and unregistration for Chrome, Edge, Opera, and Firefox.
 - Kept registration side-effect-free until explicitly invoked; no elevation or system-wide installation is used.
-
-**Verified:**
-- Full solution build succeeds after Milestone 3.
+- **Correction (Phase 4C Sprint 1):** the code above was a library with **no entry point** — `Main()` took no
+  arguments and nothing called the registration types, so the feature was unreachable. The only manifests that
+  existed were hand-written `*.template.json` files containing a placeholder origin
+  (`REPLACE_WITH_CHROMIUM_EXTENSION_ID`) and a path escaped twice, so the decoded value contained doubled
+  separators. Chrome therefore reported "Specified native messaging host not found".
+  Phase 4C Sprint 1 added the CLI, made manifest generation the only writer, and added a verification gate.
+  See "Phase 4C Sprint 1" below.
 
 **Milestone 4: Chromium Extension Foundation — Complete**
 - Added a shared Manifest V3 extension foundation for Chrome, Edge, and Opera.
@@ -273,8 +277,128 @@ Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 
 **Remaining Milestones:**
 - Later browser integration work: media detection and security-reviewed cookie forwarding.
+- Phase 4C (architecture hardening) still open: D1 (pipe fault kills IPC), D2 (exit/logoff crash chain),
+  D3 (AddUrl acknowledges only after a modal dialog), B2 (MV3 worker loses pending downloads), B3 (no
+  request/response correlation), B4 (native messaging never rejects on disconnect).
 
 ---
+
+### Phase 4C Sprint 1: Native messaging host registration (N1 + N2) — Complete
+
+**Status:** Complete and verified on this machine (Chrome 158, Edge 158; Firefox not installed).
+
+**The problem this fixed**
+
+`NovaDM.NativeHost.exe --register` did not exist. Registration was a library with no caller, so
+`HKCU\Software\Google\Chrome\NativeMessagingHosts\com.novadm.nativehost` was never created and Chrome
+reported *"Specified native messaging host not found"*. The only manifests available were
+`*.template.json` files with a placeholder extension id and a double-escaped host path.
+
+**What exists now**
+
+The host executable is a CLI. With no command it speaks the native messaging protocol on stdin/stdout
+exactly as before; browsers launch it that way.
+
+| Command | Purpose |
+|---|---|
+| `--register` | Generate the manifest for each browser and write the per-user `HKCU` key. Idempotent. |
+| `--unregister` | Remove the registry keys (and the generated manifests). Idempotent. |
+| `--status` | Report what each browser would find right now: `NotRegistered`, `ManifestMissing`, `ManifestInvalid`, `HostPathMissing`, `Stale`, `Registered`. |
+| `--verify` | Pass/fail gate. Re-reads every manifest from disk, re-reads every registry value the way the browser does, and launches the host in stdio mode to prove it answers. Exits `4` on any failure. |
+
+Options: `--browsers chrome,edge,opera,firefox`, `--extension-id`, `--firefox-id`, `--host-exe`,
+`--output`, `--json`, `--quiet`, `--skip-handshake`, `--keep-manifests`, and `--registry-root`
+(testing only: redirects registration under an HKCU subkey so tests never touch real browser keys).
+Exit codes: `0` success, `2` usage, `3` precondition, `4` verification/registration failure, `5` unexpected.
+
+**Layout**
+
+| Item | Location |
+|---|---|
+| Host executable | `%LOCALAPPDATA%\NovaDM\NativeHost\NovaDM.NativeHost.exe` (self-contained) |
+| Generated manifests | `%LOCALAPPDATA%\NovaDM\NativeHost\com.novadm.nativehost.<browser>.json` |
+| Registry (Chrome) | `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.novadm.nativehost` |
+| Registry (Edge) | `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.novadm.nativehost` |
+| Registry (Opera) | `HKCU\Software\Opera Software\Opera Stable\NativeMessagingHosts\com.novadm.nativehost` |
+| Registry (Firefox) | `HKCU\Software\Mozilla\NativeMessagingHosts\com.novadm.nativehost` |
+
+Each registry key's default value is the absolute path of the generated manifest.
+
+**Publishing and registering**
+
+```
+dotnet publish NovaDM.NativeHost/NovaDM.NativeHost.csproj -c Release -r win-x64 --self-contained true ^
+  -p:PublishSingleFile=false -o "%LOCALAPPDATA%\NovaDM\NativeHost"
+
+"%LOCALAPPDATA%\NovaDM\NativeHost\NovaDM.NativeHost.exe" --register
+"%LOCALAPPDATA%\NovaDM\NativeHost\NovaDM.NativeHost.exe" --verify
+```
+
+**The Chromium extension id is pinned**
+
+`BrowserExtension/Chromium/manifest.json` now carries a `key`, so an unpacked load gets a stable id on
+every machine instead of a path-derived one:
+
+`aabmcjpnkjpibbpdfkagnojbjjhiklcc`
+
+That ID is hard-coded in `BrowserIntegrationDefaults.ChromiumExtensionId` and is what
+`allowed_origins` declares. Derivation: SHA-256 of the DER `SubjectPublicKeyInfo` of that `key`, first
+16 bytes, each nibble mapped to `'a' + nibble`. **The manifest `key` is the source of truth**: rotating it
+requires re-deriving the constant, or Chromium will refuse to launch the host. Use `--extension-id` to
+override for a one-off test.
+
+Because the id changed from the previous path-derived one, **an already-loaded unpacked extension must be
+reloaded once** (`chrome://extensions` -> Reload) so it adopts the pinned id.
+
+**Rules that must not regress**
+
+- Manifests are **generated**, never hand-written or checked in. `NativeHostManifestBuilder` is the only writer.
+- The host path is passed to the JSON writer exactly once; nothing pre-escapes it.
+- Wildcard identities (`*`) and non-`a`-`p` id shapes are rejected before anything is written.
+- Host mode must stay the default for any argument that is not an explicit management command: Chromium
+  passes the caller origin and `--parent-window=<handle>`, and Firefox appends the extension id.
+- `--register` never registers a path that does not exist, and never falls back to `dotnet.exe`.
+
+**Verification performed (2026-11-26)**
+
+- `--verify` -> `17 passed, 0 failed` on the real registration (Chrome, Edge, Firefox).
+- Registry keys exist exactly where Chrome looks; each default value resolves to an existing manifest.
+- Generated path round-trips exactly: the JSON escapes each separator once, and the decoded value equals
+  the real executable path (the defect being fixed produced 40 backslashes for 10 separators).
+- Negative paths: hand-edited identity -> `Stale` and `--verify` exits 4; manifest pointing at a missing
+  executable -> `HostPathMissing`; registry pointing at a deleted manifest -> `ManifestMissing`;
+  `--register --extension-id '*'` -> exit 3; `--unregister` twice -> exit 0 twice.
+- Host mode accepts every browser launch shape (origin + `--parent-window`, bare id, Firefox gecko id,
+  no arguments) and answers `Hello` with the request id echoed.
+- Registration is byte-identical across repeated runs.
+- **End-to-end through a real Chrome:** Chrome for Testing 158.0.8127.88 loaded
+  `BrowserExtension/Chromium`, adopted the pinned id `aabmcjpnkjpibbpdfkagnojbjjhiklcc` (proving the
+  `key` -> id derivation and that `allowed_origins` matches), and `chrome.runtime.connectNative` from the
+  extension's service worker returned:
+  - `Hello` -> `{ success: true, requestId: <echoed>, payload: { protocolVersion: 1 } }`
+  - `Health` -> `{ success: true, payload: { ready: true } }`
+  `Health` is answered by the desktop app, so that reply proves the whole path:
+  Chrome -> extension -> `NovaDM.NativeHost.exe` -> named pipe -> NovaDM. Chrome only launches the host when
+  the calling origin appears in `allowed_origins`, so the origin check is proven by Chrome itself.
+
+**Browser-side limitation to be aware of**
+
+Chrome 137+ removed the `--load-extension` switch from branded builds; `chrome.dll` contains
+`--load-extension is not allowed in Google Chrome, ignoring` and there is no feature flag that re-enables it.
+The same restriction applies to Edge 158. To reproduce the end-to-end check, use Chrome for Testing
+(`https://storage.googleapis.com/chrome-for-testing-public/<version>/win64/chrome-win64.zip`):
+
+```
+chrome.exe --user-data-dir=<temp> --load-extension="<repo>\BrowserExtension\Chromium" ^
+           --remote-debugging-port=9300 --no-first-run --headless=new about:blank
+```
+
+Then call `chrome.runtime.connectNative("com.novadm.nativehost")` from the extension target over CDP.
+For the user's normal Chrome, load the extension once through `chrome://extensions` -> *Load unpacked* ->
+`BrowserExtension\Chromium`, **restart Chrome** so it re-reads the registry, then use the popup's
+Hello/Health and "Send to NovaDM".
+
+
 
 ## 5. Files and classes
 
@@ -344,6 +468,29 @@ Root namespace `NovaDM`; folder name = sub-namespace (`NovaDM.Engine`, `NovaDM.M
 | `Views/SettingsWindow.xaml/.cs` | Settings dialog |
 | `Views/FloatingPopupWindow.xaml/.cs` | Transparent, topmost, non-activating toast; events `DownloadClicked`, `OptionsClicked`; methods `SetBusy`, `ShowSuccess`, `ShowError`, `CloseAnimated` |
 
+### Native host (`NovaDM.NativeHost`, namespace `NovaDM.NativeHost`)
+
+| File | Contents |
+|---|---|
+| `Program.cs` | Entry point. No command -> host mode on stdin/stdout; otherwise dispatch to the management CLI. |
+| `HostLoop.cs` | The stdio frame loop (4-byte little-endian length prefix, UTF-8 JSON) and per-request error mapping. Nothing but frames may reach stdout. |
+| `NovaDmBridge.cs` | Answers `Hello` locally; forwards `Health` / `Activate` / `AddUrl` to the desktop named pipe. |
+| `NativeMessageContracts.cs` | Versioned browser-facing request/response contracts and validation. |
+| `Cli/HostInvocationParser.cs` | Command-line parsing. **Host mode is the default for anything that is not a management command**, because Chromium passes the caller origin and `--parent-window=<handle>` and Firefox appends the extension id. |
+| `Cli/HostOptions.cs`, `Cli/ManagementRunner.cs` | Shared options, exit codes, `--help`, and the single place that resolves the host executable (never falls back to `dotnet.exe`). |
+| `Cli/RegisterCommand.cs` | `--register`: generate manifests and write HKCU keys, then read both back. |
+| `Cli/UnregisterCommand.cs` | `--unregister`: remove the registry keys and the generated manifests. Idempotent. |
+| `Cli/StatusCommand.cs` | `--status`: what each browser would find (`NotRegistered`, `ManifestMissing`, `ManifestInvalid`, `HostPathMissing`, `Stale`, `Registered`). |
+| `Cli/VerifyCommand.cs` | `--verify`: pass/fail gate; re-reads manifests and registry values independently and launches the host to prove the protocol. |
+| `Cli/ConsoleReporter.cs` | Human and `--json` output. Never used in host mode. |
+| `BrowserIntegrationDefaults.cs` | Host name, pinned Chromium extension id, Firefox gecko id, default browsers, output directory. |
+| `NativeHostManifestBuilder.cs` | **The only writer of manifests.** Validates the host path and the extension identities, and passes the path to the JSON writer exactly once. |
+| `BrowserIntegrationOptions.cs` | Resolved inputs shared by the builder, the registry writer and the verifier. |
+| `BrowserRegistry.cs` | Per-user HKCU registration for Chrome, Edge, Opera and Firefox, plus a `--registry-root` override used only by tests. |
+| `BrowserRegistrationService.cs` | Register / unregister / evaluate. Every write is read back. |
+| `RegistrationStatus.cs`, `BrowserTarget.cs` | Registration state model and browser identity enum. |
+| `HostHandshake.cs` | Spawns the published host in stdio mode, exchanges one `Hello` frame, and checks the echoed request id and a clean exit. |
+
 ---
 
 ## 6. Known bugs, limitations and risks
@@ -372,14 +519,15 @@ None of these are crash bugs reported by the user; they are known gaps to fix or
 1. **Verify Phase 3B** with the checklist in section 9; fix anything that fails.
 2. **Verify Phase 1.1** against a connection-limited server and watch `MaxSegments` shrink in the DB.
 3. **Phase 4B, browser integration:**
-    - Create project `NovaDM.NativeHost` (console, .NET 10, self-contained single file) implementing the native messaging protocol: 4-byte little-endian length prefix, UTF-8 JSON, validation, timeouts, and forwarding each message to the existing desktop pipe.
-    - Define the browser-to-app message contracts for ping, activation, direct downloads, and media requests, including versioning, request IDs, bounded fields, and sanitized errors.
-    - Generate browser manifests: Chromium uses `allowed_origins` (`chrome-extension://<id>/`), Firefox uses `allowed_extensions`.
-    - Add per-user registry registration at install or explicit setup (HKCU, no admin): Chrome `HKCU\Software\Google\Chrome\NativeMessagingHosts\<host>`, Edge `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\<host>`, Opera uses the Chromium registration model, and Firefox `HKCU\Software\Mozilla\NativeMessagingHosts\<host>`. Values point to the full host manifest paths.
+    - [x] `NovaDM.NativeHost` (console, .NET 10) implementing the native messaging protocol: 4-byte little-endian length prefix, UTF-8 JSON, validation, timeouts, and forwarding each message to the existing desktop pipe.
+    - [x] Browser manifests generated at registration time: Chromium uses `allowed_origins` (`chrome-extension://<id>/`), Firefox uses `allowed_extensions`. Never hand-written — see "Phase 4C Sprint 1".
+    - [x] Per-user registry registration (HKCU, no admin) via `NovaDM.NativeHost.exe --register` for Chrome, Edge, Opera and Firefox, with `--status` and `--verify` for diagnosis. Values point to the full generated host manifest paths.
+    - [ ] Define the browser-to-app message contracts for direct downloads and media requests (referer, user agent, file name, silent mode). `AddUrlPayload` currently carries only `Url` and `StartImmediately`, which is why cookie forwarding has no transport yet.
     - Implement the browser extension background layer (service worker in Chromium / compatible Firefox background scripts) using `connectNative` / `sendNativeMessage`.
     - Add browser download interception and media detection through `downloads.onCreated`, non-blocking `webRequest` handling for `.mp4`, `.m3u8`, `.mpd`, and media content types, plus the content-script floating overlay.
     - Hook incoming extension messages to `LinkPromptService.PromptAsync(url, referer, cookie, userAgent, force: true)` and `DownloadCoordinator.AddAsync` on the UI thread (`Application.Current.Dispatcher`).
     - Add scoped cookie forwarding only after security review; keep browser cookies transient, avoid logging them, and do not expand plaintext persistence without an approved protection strategy.
+    - Open Phase 4C hardening before relying on this path for downloads: D1 (a pipe client timeout kills IPC), D2 (exit/logoff crash chain), D3 (`AddUrl` is only acknowledged after the modal Add dialog closes, so the extension always times out), B2/B3/B4 (extension pending-state loss, no request correlation, no rejection on disconnect).
 
 ### Draft native messaging protocol (app <-> extension)
 
