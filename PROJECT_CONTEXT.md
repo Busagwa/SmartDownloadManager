@@ -232,8 +232,21 @@ Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 **Verified:**
 - Full solution build succeeds after Milestone 3.
 
+**Milestone 4: Chromium Extension Foundation — Complete**
+- Added a shared Manifest V3 extension foundation for Chrome, Edge, and Opera.
+- Added service-worker initialization for the NativeHost connection.
+- Added basic Hello and Health requests.
+- Added a basic Open NovaDM context-menu foundation.
+- Added a basic popup UI with Hello and Health actions.
+- Added placeholder SVG icons.
+- Deliberately excluded download interception, media detection, cookie forwarding, authentication, URL capture, and download routing.
+
+**Verified:**
+- Full .NET solution build succeeds after Milestone 4.
+- Manifest JSON parsed successfully and all referenced assets exist.
+- JavaScript syntax validation was not run because Node.js is unavailable in the build environment.
+
 **Remaining Milestones:**
-- Milestone 4: Chromium extension foundation for Chrome, Edge, and Opera.
 - Milestone 5: Firefox extension foundation.
 - Later browser integration work: download interception, media detection, and security-reviewed cookie forwarding.
 
