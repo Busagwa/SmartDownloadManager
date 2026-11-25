@@ -246,8 +246,20 @@ Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 - Manifest JSON parsed successfully and all referenced assets exist.
 - JavaScript syntax validation was not run because Node.js is unavailable in the build environment.
 
+**Milestone 5: Firefox Extension Foundation — Complete**
+- Added a Firefox manifest foundation using `allowed_extensions` and the Firefox `browser` API namespace.
+- Added a Firefox background script with NativeHost initialization and a basic context-menu Hello action.
+- Added a Firefox popup UI with shared Hello and Health actions.
+- Added a Firefox native messaging connection layer matching the Chromium request shape.
+- Added placeholder SVG icons.
+- Deliberately excluded download interception, media detection, cookie forwarding, authentication, URL capture, and download routing.
+
+**Verified:**
+- Full .NET solution build succeeds after Milestone 5.
+- Firefox manifest JSON parsed successfully and all referenced assets exist.
+- Firefox scripts use compatible classic loading for the Manifest V2 background and popup foundation.
+
 **Remaining Milestones:**
-- Milestone 5: Firefox extension foundation.
 - Later browser integration work: download interception, media detection, and security-reviewed cookie forwarding.
 
 ---
