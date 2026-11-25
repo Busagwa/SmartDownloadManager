@@ -219,9 +219,20 @@ Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 - Full solution build succeeds.
 - NativeHost source diagnostics are clean.
 
+**Milestone 2: NativeHost to NovaDM IPC Bridge — Complete**
+- Reused the Phase 4A `NamedPipeClient`, frame codec, contracts, serializer, and pipe names.
+- Forwarded `Health`, `Activate`, and `AddUrl` through the existing desktop IPC layer.
+- Handled `Hello` locally and returned sanitized timeout and desktop-unavailable responses.
+
+**Milestone 3: Browser Manifest and Registration Foundation — Complete**
+- Added manifest generation for Chromium `allowed_origins` and Firefox `allowed_extensions`.
+- Added explicit per-user `HKCU` registration and unregistration for Chrome, Edge, Opera, and Firefox.
+- Kept registration side-effect-free until explicitly invoked; no elevation or system-wide installation is used.
+
+**Verified:**
+- Full solution build succeeds after Milestone 3.
+
 **Remaining Milestones:**
-- Milestone 2: NativeHost to NovaDM IPC bridge for Hello, Health, Activate, and AddUrl.
-- Milestone 3: Browser manifest generation and per-user registration foundation.
 - Milestone 4: Chromium extension foundation for Chrome, Edge, and Opera.
 - Milestone 5: Firefox extension foundation.
 - Later browser integration work: download interception, media detection, and security-reviewed cookie forwarding.
