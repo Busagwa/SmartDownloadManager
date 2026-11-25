@@ -98,7 +98,7 @@ settings(key PRIMARY KEY, value)
 | 3A | Fluent shell, dark/light toggle, sidebar, toolbar, grid, segmented progress, Add URL + quality picker, settings, tray, video downloads in the grid | **Done**, compiled and running |
 | 3B | Clipboard monitor, floating popup, tray "Monitor clipboard" toggle | **Completed and Verified** |
 | 4A | Single-instance named pipe and desktop IPC | **Complete** |
-| 4B | Manifest V3 extension (Chrome, Edge, Opera, Firefox) | **Not started** |
+| 4B | NativeHost, browser manifests, registration, and browser extensions | **In Progress** |
 
 ### Implemented features
 
@@ -203,6 +203,28 @@ The primary instance hosts the named-pipe transport. Secondary launches forward 
 - Deferred by scope: NativeHost, browser integration, cookie handling, and registry changes.
 
 Phase 4A is complete for the implemented desktop IPC and single-instance scope.
+
+### Phase 4B
+
+**Status:** In Progress
+
+**Milestone 1: NativeHost Foundation — Complete**
+- Added the standalone `NovaDM.NativeHost` .NET 10 console project.
+- Added versioned browser native-messaging request and response contracts.
+- Added bounded 4-byte little-endian stdin/stdout framing.
+- Added JSON validation for protocol version, request IDs, message types, and HTTP/HTTPS AddUrl values.
+- No desktop IPC, browser manifests, registry registration, browser extension, cookie forwarding, or download interception was added in this milestone.
+
+**Verified:**
+- Full solution build succeeds.
+- NativeHost source diagnostics are clean.
+
+**Remaining Milestones:**
+- Milestone 2: NativeHost to NovaDM IPC bridge for Hello, Health, Activate, and AddUrl.
+- Milestone 3: Browser manifest generation and per-user registration foundation.
+- Milestone 4: Chromium extension foundation for Chrome, Edge, and Opera.
+- Milestone 5: Firefox extension foundation.
+- Later browser integration work: download interception, media detection, and security-reviewed cookie forwarding.
 
 ---
 

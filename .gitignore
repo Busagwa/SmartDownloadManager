@@ -2,6 +2,8 @@
 
 SmartDownloadManager/bin/
 SmartDownloadManager/obj/
+NovaDM.NativeHost/bin/
+NovaDM.NativeHost/obj/
 
 SmartDownloadManager/Tools/ffmpeg.exe
 SmartDownloadManager/Tools/yt-dlp.exe

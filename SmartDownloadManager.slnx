@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="SmartDownloadManager/NovaDM.csproj" />
+  <Project Path="NovaDM.NativeHost/NovaDM.NativeHost.csproj" />
 </Solution>
