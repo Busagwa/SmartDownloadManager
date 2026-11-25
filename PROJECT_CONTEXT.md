@@ -259,8 +259,20 @@ Phase 4A is complete for the implemented desktop IPC and single-instance scope.
 - Firefox manifest JSON parsed successfully and all referenced assets exist.
 - Firefox scripts use compatible classic loading for the Manifest V2 background and popup foundation.
 
+**Download Interception 1: Observe and Approve — Complete**
+- Added browser download creation observation for Chrome, Edge, Opera, and Firefox.
+- Normalized HTTP(S) download metadata to URL, filename, browser, and browser download ID.
+- Added explicit popup actions: `Send to NovaDM` and `Ignore`.
+- Approved downloads send `AddUrl` through the existing NativeHost-to-IPC-to-NovaDM path.
+- Browser downloads are never canceled or modified.
+- Media detection, cookie forwarding, authentication, URL capture, and automatic routing remain deferred.
+
+**Verified:**
+- Chromium and Firefox manifest JSON and interception asset references validated successfully.
+- Full .NET solution build succeeds after Download Interception 1.
+
 **Remaining Milestones:**
-- Later browser integration work: download interception, media detection, and security-reviewed cookie forwarding.
+- Later browser integration work: media detection and security-reviewed cookie forwarding.
 
 ---
 

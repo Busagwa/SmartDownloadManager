@@ -5,7 +5,8 @@
   "description": "NovaDM browser integration foundation.",
   "permissions": [
     "nativeMessaging",
-    "contextMenus"
+    "contextMenus",
+    "downloads"
   ],
   "background": {
     "service_worker": "background.js",

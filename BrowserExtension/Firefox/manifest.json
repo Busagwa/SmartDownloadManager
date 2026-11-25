@@ -11,7 +11,8 @@
   },
   "permissions": [
     "nativeMessaging",
-    "contextMenus"
+    "contextMenus",
+    "downloads"
   ],
   "background": {
     "scripts": ["background.js"]
