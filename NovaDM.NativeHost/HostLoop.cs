@@ -66,6 +66,7 @@ internal static class HostLoop
         }
         catch (JsonException ex)
         {
+            HostDiagnostics.Record("invalid_json", ex);
             return NativeMessageResponse.Failed(
                 request?.RequestId ?? Guid.NewGuid(),
                 "invalid_json",
@@ -73,27 +74,31 @@ internal static class HostLoop
         }
         catch (InvalidDataException ex)
         {
+            HostDiagnostics.Record("invalid_request", ex);
             return NativeMessageResponse.Failed(
                 request?.RequestId ?? Guid.NewGuid(),
                 "invalid_request",
                 ex.Message);
         }
-        catch (TimeoutException)
+        catch (TimeoutException ex)
         {
+            HostDiagnostics.Record("desktop_timeout", ex);
             return NativeMessageResponse.Failed(
                 request?.RequestId ?? Guid.NewGuid(),
                 "desktop_timeout",
                 "NovaDM did not respond within the allowed time.");
         }
-        catch (IOException)
+        catch (IOException ex)
         {
+            HostDiagnostics.Record("desktop_unavailable", ex);
             return NativeMessageResponse.Failed(
                 request?.RequestId ?? Guid.NewGuid(),
                 "desktop_unavailable",
                 "NovaDM is not available.");
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            HostDiagnostics.Record("request_failed", ex);
             return NativeMessageResponse.Failed(
                 request?.RequestId ?? Guid.NewGuid(),
                 "request_failed",

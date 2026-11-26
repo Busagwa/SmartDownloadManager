@@ -26,7 +26,7 @@ internal static class ManagementRunner
           --extension-id <id>  Override the Chromium extension id (32 characters, a-p)
           --firefox-id <id>    Override the Firefox gecko id
           --host-exe <path>    Override the host executable that manifests point at
-          --output <dir>       Override the manifest output directory
+          --output <dir>       Override the manifest output directory (default: the host executable's folder)
           --registry-root <k>  Testing only: redirect registration under this HKCU subkey
           --json               Machine-readable output
           --quiet              Suppress informational output
@@ -138,7 +138,7 @@ internal static class ManagementRunner
         {
             HostExecutablePath = hostPath,
             OutputDirectory = string.IsNullOrWhiteSpace(options.OutputDirectory)
-                ? BrowserIntegrationDefaults.DefaultOutputDirectory
+                ? DefaultOutputDirectoryFor(hostPath)
                 : Path.GetFullPath(options.OutputDirectory.Trim()),
             ChromiumOrigins = new[]
             {
@@ -156,5 +156,18 @@ internal static class ManagementRunner
                 ? null
                 : options.RegistryRootOverride.Trim()
         };
+    }
+
+    /// <summary>
+    /// Manifests live next to the host executable by default. That makes a bare <c>--verify</c> work
+    /// both for a development publish and for the installed layout, where the host sits in
+    /// <c>{app}\NativeHost</c> and the manifests are written beside it.
+    /// </summary>
+    private static string DefaultOutputDirectoryFor(string hostPath)
+    {
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(hostPath));
+        return string.IsNullOrEmpty(directory)
+            ? BrowserIntegrationDefaults.DefaultOutputDirectory
+            : directory;
     }
 }

@@ -1,0 +1,199 @@
+<#
+.SYNOPSIS
+    Builds the redistributable NovaDM installer.
+
+.DESCRIPTION
+    One command, reproducible:
+      1. publishes the WPF app self-contained (win-x64, multi-file)
+      2. publishes the native messaging host self-contained as a single compressed file
+      3. generates the application icon when it is missing
+      4. compiles build\NovaDM.iss with Inno Setup 6
+      5. prints the artifact path, size and SHA-256
+
+    The result is build\dist\NovaDM-Setup-<version>.exe. It installs per-user, without elevation,
+    because the browser integration is registered in HKCU.
+
+.PARAMETER DotnetPath
+    Path to a dotnet executable that has an SDK. Resolved automatically when omitted, and a
+    per-user SDK is preferred over a broken machine-wide one.
+
+.PARAMETER IsccPath
+    Path to ISCC.exe. Defaults to a per-user Inno Setup 6 install, then Program Files.
+
+.PARAMETER SkipPublish
+    Reuse the existing build\out payload instead of publishing again.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1
+#>
+[CmdletBinding()]
+param(
+    [string] $Configuration = 'Release',
+    [string] $Runtime = 'win-x64',
+    [string] $DotnetPath,
+    [string] $IsccPath,
+    [switch] $SkipPublish
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+function Resolve-Iscc {
+    param([string] $Explicit)
+
+    if (-not [string]::IsNullOrWhiteSpace($Explicit)) {
+        if (-not (Test-Path $Explicit)) { throw "ISCC.exe was not found at '$Explicit'." }
+        return (Resolve-Path $Explicit).Path
+    }
+
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA 'InnoSetup6\ISCC.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+        (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+    )
+
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+    }
+
+    throw @'
+ISCC.exe was not found. Install Inno Setup 6 first, for example:
+
+  winget download --id JRSoftware.InnoSetup -e --accept-package-agreements --accept-source-agreements -d "$env:TEMP\inno-dl"
+  # then run the downloaded installer with:
+  #   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS /DIR="$env:LOCALAPPDATA\InnoSetup6"
+
+or pass -IsccPath <path to ISCC.exe>.
+'@
+}
+
+<#
+    A `dotnet` on PATH is not proof of a usable SDK: the machine-wide install can be damaged while the
+    executable still runs (it then reports "No SDKs were found"). Probe each candidate for an actual SDK
+    and prefer the per-user install, which needs no elevation to repair.
+#>
+function Resolve-Dotnet {
+    param([string] $Explicit)
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($Explicit)) { $candidates.Add($Explicit) }
+
+    $onPath = (Get-Command dotnet -ErrorAction SilentlyContinue)
+    if ($onPath) { $candidates.Add($onPath.Source) }
+
+    $candidates.Add((Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'))
+    $candidates.Add((Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'))
+
+    $tried = New-Object System.Collections.Generic.List[string]
+    foreach ($candidate in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+        if (-not (Test-Path $candidate)) { continue }
+        if ($tried -contains $candidate) { continue }
+        $tried.Add($candidate)
+
+        $sdks = & $candidate --list-sdks 2>$null
+        if ($LASTEXITCODE -eq 0 -and $sdks) {
+            return [pscustomobject]@{
+                Exe  = $candidate
+                Sdks = ($sdks -join '; ')
+            }
+        }
+    }
+
+    $detail = if ($tried.Count -gt 0) { "Tried: " + ($tried -join ', ') } else { 'No dotnet executables were found.' }
+    throw @"
+No .NET SDK was found. $detail
+
+Install one per-user (no elevation required):
+  Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile `"`$env:TEMP\dotnet-install.ps1`"
+  & `"`$env:TEMP\dotnet-install.ps1`" -Channel 10.0 -InstallDir `"`$env:LOCALAPPDATA\Microsoft\dotnet`" -NoPath
+
+or pass -DotnetPath <path to dotnet.exe>.
+"@
+}
+
+$repositoryRoot = Split-Path -Parent $PSScriptRoot
+$buildDirectory = $PSScriptRoot
+$payloadRoot    = Join-Path $buildDirectory 'out'
+$appPayload     = Join-Path $payloadRoot 'app'
+$hostPayload    = Join-Path $payloadRoot 'nativehost'
+$iconPath       = Join-Path $repositoryRoot 'SmartDownloadManager\Assets\NovaDM.ico'
+$appProject     = Join-Path $repositoryRoot 'SmartDownloadManager\NovaDM.csproj'
+$hostProject    = Join-Path $repositoryRoot 'NovaDM.NativeHost\NovaDM.NativeHost.csproj'
+$issPath        = Join-Path $buildDirectory 'NovaDM.iss'
+
+$iscc = Resolve-Iscc -Explicit $IsccPath
+$dotnet = $null
+if (-not $SkipPublish) { $dotnet = Resolve-Dotnet -Explicit $DotnetPath }
+
+Write-Host 'NovaDM installer build' -ForegroundColor Cyan
+Write-Host ("  repository : {0}" -f $repositoryRoot)
+Write-Host ("  iscc       : {0}" -f $iscc)
+if ($dotnet) { Write-Host ("  dotnet     : {0}  [{1}]" -f $dotnet.Exe, $dotnet.Sdks) }
+
+if (-not (Test-Path $iconPath)) {
+    Write-Host ''
+    Write-Host 'Generating application icon...' -ForegroundColor Yellow
+    & powershell -ExecutionPolicy Bypass -NoProfile -File (Join-Path $buildDirectory 'Generate-Icon.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed.' }
+}
+
+if (-not $SkipPublish) {
+    Write-Host ''
+    Write-Host 'Publishing the application (self-contained)...' -ForegroundColor Yellow
+    Remove-Item $appPayload -Recurse -Force -ErrorAction SilentlyContinue
+    & $dotnet.Exe publish $appProject -c $Configuration -r $Runtime --self-contained true `
+        -p:PublishSingleFile=false -p:DebugType=None -p:GenerateDocumentationFile=false `
+        -o $appPayload --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $appProject." }
+
+    Write-Host 'Publishing the native messaging host (self-contained, single file)...' -ForegroundColor Yellow
+    Remove-Item $hostPayload -Recurse -Force -ErrorAction SilentlyContinue
+    & $dotnet.Exe publish $hostProject -c $Configuration -r $Runtime --self-contained true `
+        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:GenerateDocumentationFile=false `
+        -o $hostPayload --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $hostProject." }
+}
+
+# Payload sanity: a missing tool would ship a download manager that cannot merge video.
+foreach ($required in @(
+    (Join-Path $appPayload 'NovaDM.exe'),
+    (Join-Path $appPayload 'Tools\yt-dlp.exe'),
+    (Join-Path $appPayload 'Tools\ffmpeg.exe'),
+    (Join-Path $hostPayload 'NovaDM.NativeHost.exe')
+)) {
+    if (-not (Test-Path $required)) { throw "Required payload file is missing: $required" }
+}
+
+$payloadFiles = Get-ChildItem $appPayload, $hostPayload -Recurse -File
+$payloadSizeMb = [math]::Round((($payloadFiles | Measure-Object Length -Sum).Sum / 1MB), 1)
+Write-Host ("  payload    : {0} files, {1} MB" -f $payloadFiles.Count, $payloadSizeMb)
+
+Write-Host ''
+Write-Host 'Compiling the installer...' -ForegroundColor Yellow
+& $iscc $issPath
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
+
+$artifact = Get-ChildItem (Join-Path $buildDirectory 'dist') -Filter 'NovaDM-Setup-*.exe' |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+
+if (-not $artifact) { throw 'The installer was not produced.' }
+
+$hash = (Get-FileHash $artifact.FullName -Algorithm SHA256).Hash
+
+Write-Host ''
+Write-Host 'Installer ready' -ForegroundColor Green
+Write-Host ("  file   : {0}" -f $artifact.FullName)
+Write-Host ("  size   : {0} MB" -f [math]::Round($artifact.Length / 1MB, 1))
+Write-Host ("  sha256 : {0}" -f $hash)
+Write-Host ''
+Write-Host 'Silent install for testing:'
+Write-Host ("  Start-Process '{0}' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait" -f $artifact.FullName)
+
+[pscustomobject]@{
+    Path   = $artifact.FullName
+    SizeMb = [math]::Round($artifact.Length / 1MB, 1)
+    Sha256 = $hash
+}

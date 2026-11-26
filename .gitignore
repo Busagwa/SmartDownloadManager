@@ -15,6 +15,10 @@ NovaDM.NativeHost/Manifests/
 SmartDownloadManager/Tools/ffmpeg.exe
 SmartDownloadManager/Tools/yt-dlp.exe
 
+# Installer build payload and artifacts (rebuilt by build\Build-Installer.ps1).
+build/out/
+build/dist/
+
 *.user
 
 .vs/

@@ -398,6 +398,67 @@ For the user's normal Chrome, load the extension once through `chrome://extensio
 `BrowserExtension\Chromium`, **restart Chrome** so it re-reads the registry, then use the popup's
 Hello/Health and "Send to NovaDM".
 
+---
+
+### Phase 4C Sprint 2: Windows installer (Inno Setup) — Complete
+
+**Status:** Complete and verified by install, upgrade-over-install, silent uninstall and leftover checks.
+
+**Build**
+
+```
+powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1
+```
+
+Produces `build\dist\NovaDM-Setup-<version>.exe` (~150 MB). The script publishes the app and the native
+host, generates the icon when missing, runs ISCC, and prints the artifact's SHA-256. It resolves a usable
+dotnet SDK by probing `--list-sdks`, so a damaged machine-wide SDK does not stop the build.
+
+| File | Purpose |
+|---|---|
+| `build\Build-Installer.ps1` | One-command build: publish app + host, then compile the installer. |
+| `build\NovaDM.iss` | Inno Setup 6 script: files, shortcuts, autostart, host registration, uninstall. |
+| `build\Generate-Icon.ps1` | Writes `SmartDownloadManager\Assets\NovaDM.ico` (16 to 256, DIB frames) from the same geometry `IconFactory` draws at runtime. |
+| `SmartDownloadManager\Assets\NovaDM.ico` | Generated icon, referenced by `<ApplicationIcon>`. |
+
+**What the installer does**
+
+- Per-user install to `%LOCALAPPDATA%\Programs\NovaDM`. No elevation: the browser integration is HKCU-only, so an all-users install would register the host for the installing user alone.
+- Installs the app (self-contained, 64-bit), `Tools\yt-dlp.exe` and `Tools\ffmpeg.exe`, the native host under `{app}\NativeHost`, and the extension sources under `{app}\BrowserExtension` for the one-time "Load unpacked" step.
+- Runs `NovaDM.NativeHost.exe --register --host-exe … --output "{app}\NativeHost"`, which writes the three manifests and the Chrome/Edge/Firefox keys.
+- Optional Start-with-Windows (`HKCU\…\Run`), Start-menu and desktop shortcuts, standard uninstall entry.
+- Uninstall runs `--unregister`, removes files, then asks whether to delete `%LOCALAPPDATA%\NovaDM` (default **No**). Downloaded files are never touched. A post-uninstall backstop re-deletes `{app}\NativeHost`, because a host process still releasing its image can make Inno skip it.
+
+**A rule you must know: integrity levels**
+
+A named pipe created by an elevated NovaDM carries a High mandatory label, and a browser's native
+messaging host runs at Medium, so the host is denied access (`UnauthorizedAccessException`) and the
+extension reports `request_failed`. **NovaDM and the browser must run at the same integrity level.**
+Launch NovaDM normally (Start menu or Explorer); never start it from an elevated shell while testing the
+browser integration. This caused a long false negative during Sprint 2 testing.
+
+**Known reliability gap (scheduled for Phase 4C)**
+
+The desktop pipe server accepts one connection at a time and has no read timeout (review items D1/D5). A
+browser host killed mid-frame leaves the loop blocked, after which every later request times out until
+NovaDM restarts. Observed directly: `Health` returning `{ready:true}` repeatedly, then
+`TaskCanceledException` in `PipeFrameCodec.ReadExactlyAsync` once a stale connection was left behind.
+Restarting the app clears it. Fixing it is D1 (contain per-client faults) plus D5 (per-connection read
+timeout, concurrent accept).
+
+**How to verify a build**
+
+1. `"%LOCALAPPDATA%\Programs\NovaDM\NativeHost\NovaDM.NativeHost.exe" --verify` → expects `17 passed, 0 failed`.
+2. Launch NovaDM from the Start menu (not elevated), load `{app}\BrowserExtension\Chromium` via `chrome://extensions` → *Load unpacked*, then restart the browser.
+3. The popup's **Check health** should succeed. To test without that manual step, use Chrome for Testing, because Chrome 137+ blocks `--load-extension`:
+
+```
+chrome.exe --user-data-dir=<temp> --load-extension="{app}\BrowserExtension\Chromium" ^
+           --remote-debugging-port=9300 --no-first-run --headless=new about:blank
+```
+
+then call `chrome.runtime.connectNative("com.novadm.nativehost")` from the extension's service worker over CDP.
+
 
 
 ## 5. Files and classes
