@@ -62,8 +62,29 @@ internal sealed class NovaDmBridge
                 MessageType = PipeMessageType.AddUrl,
                 Payload = DeserializeAddUrlPayload(request.Payload)
             },
+            NativeMessageType.Prompt => new PipeRequest
+            {
+                MessageType = PipeMessageType.PromptUrl,
+                Payload = DeserializePromptPayload(request.Payload)
+            },
             _ => throw new InvalidDataException("The native messaging type is not supported.")
         };
+    }
+
+    private static PromptUrlPayload DeserializePromptPayload(JsonElement? payload)
+    {
+        if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("The Prompt payload is required.");
+
+        return element.Deserialize<NativePromptPayload>(NativeMessageProtocol.JsonOptions) is { } nativePayload
+            ? new PromptUrlPayload
+            {
+                Url = nativePayload.Url,
+                Referer = nativePayload.Referer,
+                UserAgent = nativePayload.UserAgent,
+                Cookie = nativePayload.Cookie
+            }
+            : throw new InvalidDataException("The Prompt payload is invalid.");
     }
 
     private static AddUrlPayload DeserializeAddUrlPayload(JsonElement? payload)

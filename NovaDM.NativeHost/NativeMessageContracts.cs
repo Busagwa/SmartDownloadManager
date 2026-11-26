@@ -23,7 +23,13 @@ public enum NativeMessageType
     Hello,
     Health,
     Activate,
-    AddUrl
+    AddUrl,
+
+    /// <summary>
+    /// Asks the app to show its floating "download this video" prompt for a page or media URL.
+    /// Used by the in-page overlay button; answered immediately.
+    /// </summary>
+    Prompt
 }
 
 public sealed class NativeMessageRequest
@@ -65,6 +71,14 @@ public sealed class NativeAddUrlPayload
     public bool StartImmediately { get; init; } = true;
 }
 
+public sealed class NativePromptPayload
+{
+    public string Url { get; init; } = string.Empty;
+    public string? Referer { get; init; }
+    public string? UserAgent { get; init; }
+    public string? Cookie { get; init; }
+}
+
 public sealed class NativeHealthPayload
 {
     public bool Ready { get; init; }
@@ -83,19 +97,30 @@ public static class NativeMessageValidation
         if (!Enum.IsDefined(request.MessageType))
             throw new InvalidDataException("The native messaging type is not supported.");
 
-        if (request.MessageType == NativeMessageType.AddUrl)
+        switch (request.MessageType)
         {
-            if (request.Payload is not JsonElement payload || payload.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException("The AddUrl payload is required.");
+            case NativeMessageType.AddUrl:
+            {
+                NativeAddUrlPayload? addUrl = ReadPayload<NativeAddUrlPayload>(request.Payload, "AddUrl");
+                if (addUrl is null || string.IsNullOrWhiteSpace(addUrl.Url))
+                    throw new InvalidDataException("The AddUrl payload must contain a URL.");
 
-            NativeAddUrlPayload? addUrl = payload.Deserialize<NativeAddUrlPayload>(NativeMessageProtocol.JsonOptions);
-            if (addUrl is null || string.IsNullOrWhiteSpace(addUrl.Url))
-                throw new InvalidDataException("The AddUrl payload must contain a URL.");
-            if (addUrl.Url.Length > NativeMessageProtocol.MaximumUrlLength)
-                throw new InvalidDataException("The AddUrl URL exceeds the maximum length.");
-            if (!Uri.TryCreate(addUrl.Url, UriKind.Absolute, out Uri? uri) ||
-                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-                throw new InvalidDataException("The AddUrl URL must be an HTTP or HTTPS URL.");
+                EnsureHttpUrl(addUrl.Url, "AddUrl");
+                break;
+            }
+
+            case NativeMessageType.Prompt:
+            {
+                NativePromptPayload? prompt = ReadPayload<NativePromptPayload>(request.Payload, "Prompt");
+                if (prompt is null || string.IsNullOrWhiteSpace(prompt.Url))
+                    throw new InvalidDataException("The Prompt payload must contain a URL.");
+
+                EnsureHttpUrl(prompt.Url, "Prompt");
+                EnsureBounded(prompt.Referer, "Prompt referer");
+                EnsureBounded(prompt.UserAgent, "Prompt user agent");
+                EnsureBounded(prompt.Cookie, "Prompt cookie");
+                break;
+            }
         }
     }
 
@@ -111,5 +136,35 @@ public static class NativeMessageValidation
             throw new InvalidDataException("A successful response cannot contain an error code.");
         if (!response.Success && string.IsNullOrWhiteSpace(response.ErrorCode))
             throw new InvalidDataException("A failed response must contain an error code.");
+    }
+
+    private static T? ReadPayload<T>(JsonElement? payload, string payloadName) where T : class
+    {
+        if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException($"The {payloadName} payload is required.");
+
+        try
+        {
+            return element.Deserialize<T>(NativeMessageProtocol.JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"The {payloadName} payload is invalid.", ex);
+        }
+    }
+
+    private static void EnsureHttpUrl(string url, string payloadName)
+    {
+        if (url.Length > NativeMessageProtocol.MaximumUrlLength)
+            throw new InvalidDataException($"The {payloadName} URL exceeds the maximum length.");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            throw new InvalidDataException($"The {payloadName} URL must be an HTTP or HTTPS URL.");
+    }
+
+    private static void EnsureBounded(string? value, string fieldName)
+    {
+        if (value is not null && value.Length > NativeMessageProtocol.MaximumTextLength)
+            throw new InvalidDataException($"The {fieldName} exceeds the maximum length.");
     }
 }

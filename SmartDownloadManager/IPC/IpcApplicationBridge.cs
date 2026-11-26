@@ -5,15 +5,18 @@ public sealed class IpcApplicationBridge
     private readonly Func<CancellationToken, ValueTask> _activateAsync;
     private readonly Func<CancellationToken, ValueTask<bool>> _isReadyAsync;
     private readonly Func<AddUrlPayload, CancellationToken, ValueTask> _addUrlAsync;
+    private readonly Func<PromptUrlPayload, CancellationToken, ValueTask> _promptUrlAsync;
 
     public IpcApplicationBridge(
         Func<CancellationToken, ValueTask> activateAsync,
         Func<CancellationToken, ValueTask<bool>> isReadyAsync,
-        Func<AddUrlPayload, CancellationToken, ValueTask> addUrlAsync)
+        Func<AddUrlPayload, CancellationToken, ValueTask> addUrlAsync,
+        Func<PromptUrlPayload, CancellationToken, ValueTask> promptUrlAsync)
     {
         _activateAsync = activateAsync ?? throw new ArgumentNullException(nameof(activateAsync));
         _isReadyAsync = isReadyAsync ?? throw new ArgumentNullException(nameof(isReadyAsync));
         _addUrlAsync = addUrlAsync ?? throw new ArgumentNullException(nameof(addUrlAsync));
+        _promptUrlAsync = promptUrlAsync ?? throw new ArgumentNullException(nameof(promptUrlAsync));
     }
 
     public ValueTask ActivateAsync(CancellationToken cancellationToken) =>
@@ -26,5 +29,15 @@ public sealed class IpcApplicationBridge
     {
         ArgumentNullException.ThrowIfNull(payload);
         return _addUrlAsync(payload, cancellationToken);
+    }
+
+    /// <summary>
+    /// Shows the floating prompt for a browser-reported link. Must return without waiting for the
+    /// probe, so the pipe reply stays fast enough for a content-script click.
+    /// </summary>
+    public ValueTask PromptUrlAsync(PromptUrlPayload payload, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        return _promptUrlAsync(payload, cancellationToken);
     }
 }

@@ -459,6 +459,60 @@ chrome.exe --user-data-dir=<temp> --load-extension="{app}\BrowserExtension\Chrom
 
 then call `chrome.runtime.connectNative("com.novadm.nativehost")` from the extension's service worker over CDP.
 
+---
+
+### Phase 4C Sprint 3: In-page download overlay + IPC hardening — Complete
+
+**What the browser now does**
+
+A floating "Download with NovaDM" button appears over any `<video>` on YouTube, X/Twitter, Instagram,
+Facebook, TikTok, Vimeo and Reddit (declared in `content_scripts` + `host_permissions`). Clicking it sends
+the **page URL** — never the element's `src` — to the app, which shows its own floating prompt with the
+resolved title and a one-click download. The page URL is what matters: on those sites the `<video>` is a
+MediaSource blob or a signed, short-lived CDN URL, and `yt-dlp` resolves the page.
+
+| Piece | Detail |
+|---|---|
+| `content/overlay.js` | One shadow-DOM button in a fixed layer, shown through a delegated `pointerover`. Falls back to **geometry hit-testing** because a poster or play-button div usually sits over the `<video>`. Rebuilds itself when the SPA replaces `document.body` (an `isConnected` check) — without that the button dies for the rest of the session after YouTube re-renders. Sets `<html data-novadm-overlay="loaded|hover|error:...">` for support. |
+| New IPC message `PromptUrl` / native `Prompt` | Fast, non-modal, answered immediately: the overlay must never open a dialog or wait on a `yt-dlp` probe. |
+| `nativeMessaging.js` (both browsers) | Rewritten: one port, one listener, a pending map keyed by `requestId`, and every request settles exactly once (reply, 15 s timeout, disconnect, or postMessage failure). |
+
+**Bugs fixed on the way (all pre-existing)**
+
+1. **IPC payloads were deserialized with default JSON options.** The wire format is camelCase and the
+   defaults are case-sensitive, so `url` never bound to `Url` and every payload arrived empty. This is why
+   `AddUrl` never worked ("The AddUrl payload must contain a URL."). `PipeMessageSerializer` now exposes its
+   options and the dispatcher uses them.
+2. **The pipe server was serial with no read timeout.** A browser host killed mid-frame blocked the single
+   accept loop forever and every later request timed out until the app restarted (measured repeatedly).
+   Each connection is now served on its own task (bounded to 8), with a 15 s per-request timeout and
+   per-client failure containment. Regression test: with a client connected and never writing, a Health
+   request still answers in **124 ms**.
+3. **The content script never recovered after `document.body` was replaced** (see above).
+4. **Duplicate `contextMenus.create` on update** (Chromium) now removes first.
+5. **The Firefox background aborted at load** — `importScripts` is worker-only and an MV2 background page is
+   a document. Scripts are now listed in `background.scripts`, and the manifest uses
+   `browser_specific_settings` instead of the deprecated `applications` key.
+
+**Verified**
+
+| Browser | Method | Result |
+|---|---|---|
+| Chromium (Chrome for Testing 158) | fixture page on a matched origin, real pointer move, real click | **PASS** — button shown, click returned `Sent to NovaDM` |
+| Opera 140 | same extension over CDP | **PASS** — same result |
+| Chrome (installed build) | `Prompt` round trip through the installed host and app | **PASS** |
+| Firefox 161 | geckodriver + Marionette temporary add-on | **Not verified** — the add-on installed as `novadm@example.com`, but `data-novadm-overlay` stayed `null`, so the content script did not run on the fixture. Next task. |
+
+**A `desktop_timeout` label on the button means the desktop app was not running** — the host's pipe connect
+is 2 s. It should become an explicit "NovaDM is not running" message.
+
+**Verification harness** (kept outside the repo, in the DSH workspace): `novadm-overlay-page.js` (fixture
+server), `novadm-overlay-test.js` (hover + click assertion), `novadm-prompt-test.js` (Prompt path through
+the service worker), `novadm-firefox-test.ps1` (geckodriver). The fixture is served on `http://localhost`
+with a test-only manifest copy that adds that match; the product manifest stays https-only.
+
+---
+
 
 
 ## 5. Files and classes

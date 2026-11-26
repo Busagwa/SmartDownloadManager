@@ -1,4 +1,4 @@
-﻿using NovaDM.IPC;
+using NovaDM.IPC;
 using NovaDM.Services;
 using System.IO;
 using System.Windows;
@@ -48,6 +48,14 @@ public partial class App : Application
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     return new ValueTask(window.ShowAddDialogFromIpcAsync(payload.Url));
+                },
+                promptUrlAsync: (payload, cancellationToken) =>
+                {
+                    // Deliberately not awaited: the floating prompt runs a yt-dlp probe that can take
+                    // seconds, and the pipe reply must come back immediately.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    window.ShowPromptFromIpc(payload.Url, payload.Referer, payload.Cookie, payload.UserAgent);
+                    return ValueTask.CompletedTask;
                 });
             var dispatcher = new PipeRequestDispatcher(bridge);
             _pipeServer = new NamedPipeServer(dispatcher.DispatchAsync);

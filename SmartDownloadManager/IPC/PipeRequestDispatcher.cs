@@ -57,6 +57,11 @@ public sealed class PipeRequestDispatcher
                 await _bridge.AddUrlAsync(payload, cancellationToken).ConfigureAwait(false);
                 return PipeResponse.Succeeded(request.RequestId);
 
+            case PipeMessageType.PromptUrl:
+                PromptUrlPayload prompt = DeserializePromptUrlPayload(request.Payload);
+                await _bridge.PromptUrlAsync(prompt, cancellationToken).ConfigureAwait(false);
+                return PipeResponse.Succeeded(request.RequestId);
+
             default:
                 return PipeResponse.Failed(request.RequestId, "unsupported_message", "The IPC message type is not supported.");
         }
@@ -64,27 +69,57 @@ public sealed class PipeRequestDispatcher
 
     private static AddUrlPayload DeserializeAddUrlPayload(object? payload)
     {
-        if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
-            throw new System.IO.InvalidDataException("The AddUrl payload is invalid.");
+        AddUrlPayload? result = DeserializePayload<AddUrlPayload>(payload, "AddUrl");
+        if (result is null || string.IsNullOrWhiteSpace(result.Url))
+            throw new System.IO.InvalidDataException("The AddUrl payload must contain a URL.");
 
-        AddUrlPayload? result;
+        EnsureHttpUrl(result.Url, "AddUrl");
+        return result;
+    }
+
+    private static PromptUrlPayload DeserializePromptUrlPayload(object? payload)
+    {
+        PromptUrlPayload? result = DeserializePayload<PromptUrlPayload>(payload, "PromptUrl");
+        if (result is null || string.IsNullOrWhiteSpace(result.Url))
+            throw new System.IO.InvalidDataException("The PromptUrl payload must contain a URL.");
+
+        EnsureHttpUrl(result.Url, "PromptUrl");
+        EnsureBounded(result.Referer, PipeNames.MaximumUrlLength, "PromptUrl referer");
+        EnsureBounded(result.UserAgent, PipeNames.MaximumHeaderLength, "PromptUrl user agent");
+        EnsureBounded(result.Cookie, PipeNames.MaximumHeaderLength, "PromptUrl cookie");
+
+        return result;
+    }
+
+    private static T? DeserializePayload<T>(object? payload, string payloadName) where T : class
+    {
+        if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
+            throw new System.IO.InvalidDataException($"The {payloadName} payload is invalid.");
+
         try
         {
-            result = element.Deserialize<AddUrlPayload>();
+            // Must use the wire options: the payload is camelCase, and the default options are
+            // case-sensitive, which would leave every property at its initializer value.
+            return element.Deserialize<T>(PipeMessageSerializer.SerializerOptions);
         }
         catch (JsonException ex)
         {
-            throw new System.IO.InvalidDataException("The AddUrl payload is invalid.", ex);
+            throw new System.IO.InvalidDataException($"The {payloadName} payload is invalid.", ex);
         }
+    }
 
-        if (result is null || string.IsNullOrWhiteSpace(result.Url))
-            throw new System.IO.InvalidDataException("The AddUrl payload must contain a URL.");
-        if (result.Url.Length > PipeNames.MaximumUrlLength)
-            throw new System.IO.InvalidDataException("The AddUrl URL exceeds the maximum length.");
-        if (!Uri.TryCreate(result.Url, UriKind.Absolute, out Uri? uri) ||
+    private static void EnsureHttpUrl(string url, string payloadName)
+    {
+        if (url.Length > PipeNames.MaximumUrlLength)
+            throw new System.IO.InvalidDataException($"The {payloadName} URL exceeds the maximum length.");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            throw new System.IO.InvalidDataException("The AddUrl URL must be an HTTP or HTTPS URL.");
+            throw new System.IO.InvalidDataException($"The {payloadName} URL must be an HTTP or HTTPS URL.");
+    }
 
-        return result;
+    private static void EnsureBounded(string? value, int maximumLength, string fieldName)
+    {
+        if (value is not null && value.Length > maximumLength)
+            throw new System.IO.InvalidDataException($"The {fieldName} exceeds the maximum length.");
     }
 }

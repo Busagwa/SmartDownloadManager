@@ -4,19 +4,27 @@ import { getPendingDownloads, ignoreDownload, registerDownloadObservation, takeD
 registerDownloadObservation();
 
 chrome.runtime.onInstalled.addListener(() => {
-    chrome.contextMenus.create({
-        id: "novadm-open",
-        title: "Open NovaDM",
-        contexts: ["page"]
-    });
+    // Recreating the menu on update throws "Cannot create item with duplicate id" unless the old
+    // one is removed first, and the failure surfaces only as an unchecked runtime.lastError.
+    chrome.contextMenus.removeAll(() => {
+        chrome.contextMenus.create({
+            id: "novadm-open",
+            title: "Open NovaDM",
+            contexts: ["page"]
+        });
 
-    connectNative();
+        connectNative();
+    });
 });
 
 chrome.contextMenus.onClicked.addListener(async (info) => {
     if (info.menuItemId !== "novadm-open") return;
 
-    await sendNativeMessage("Hello");
+    try {
+        await sendNativeMessage("Hello");
+    } catch {
+        // The popup reports connectivity; a context-menu click has nowhere to show an error.
+    }
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -24,6 +32,23 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === "novadm-prompt") {
+        // Sent by the in-page overlay. The host forwards it to NovaDM, which shows its floating
+        // prompt and answers immediately, so this resolves in milliseconds.
+        const url = typeof message.url === "string" ? message.url : "";
+        const referer = typeof message.referer === "string" ? message.referer : url;
+
+        sendNativeMessage("Prompt", {
+            url,
+            referer,
+            userAgent: navigator.userAgent
+        })
+            .then((response) => sendResponse({ success: response.success, error: response.errorCode || null }))
+            .catch((error) => sendResponse({ success: false, error: String(error && error.message ? error.message : error) }));
+
+        return true; // keep the channel open for the async response
+    }
+
     if (message?.type === "pendingDownloads") {
         sendResponse(getPendingDownloads());
         return false;

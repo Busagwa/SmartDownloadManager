@@ -1,21 +1,50 @@
 {
   "manifest_version": 2,
   "name": "NovaDM Browser Integration",
-  "version": "0.1.0",
-  "description": "NovaDM browser integration foundation.",
-  "applications": {
+  "version": "0.2.0",
+  "description": "Send media to NovaDM: a floating download button over videos, plus download observation.",
+  "browser_specific_settings": {
     "gecko": {
       "id": "novadm@example.com",
-      "strict_min_version": "109.0"
+      "strict_min_version": "115.0"
     }
   },
   "permissions": [
     "nativeMessaging",
     "contextMenus",
-    "downloads"
+    "downloads",
+    "https://*.youtube.com/*",
+    "https://*.x.com/*",
+    "https://*.twitter.com/*",
+    "https://*.instagram.com/*",
+    "https://*.facebook.com/*",
+    "https://*.tiktok.com/*",
+    "https://*.vimeo.com/*",
+    "https://*.reddit.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.youtube.com/*",
+        "https://*.x.com/*",
+        "https://*.twitter.com/*",
+        "https://*.instagram.com/*",
+        "https://*.facebook.com/*",
+        "https://*.tiktok.com/*",
+        "https://*.vimeo.com/*",
+        "https://*.reddit.com/*"
+      ],
+      "js": ["content/overlay.js"],
+      "run_at": "document_idle"
+    }
   ],
   "background": {
-    "scripts": ["background.js"]
+    "scripts": [
+      "nativeMessaging.js",
+      "downloadInterception.js",
+      "background.js"
+    ],
+    "persistent": true
   },
   "browser_action": {
     "default_title": "NovaDM",

@@ -1,4 +1,4 @@
-﻿using NovaDM.Helpers;
+using NovaDM.Helpers;
 using NovaDM.Models;
 using NovaDM.Services;
 using NovaDM.Views;
@@ -112,6 +112,36 @@ public partial class MainWindow : FluentWindow
 
         ShowFromTray();
         await ShowAddDialogAsync(url);
+    }
+
+    /// <summary>
+    /// Entry point for the browser extension's in-page button. Shows the floating "download this
+    /// video" prompt for the reported page and returns immediately: never opens a modal dialog and
+    /// never blocks the IPC pipe on a yt-dlp probe.
+    /// </summary>
+    public void ShowPromptFromIpc(string url, string? referer, string? cookie, string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowPromptFromIpc(url, referer, cookie, userAgent)));
+            return;
+        }
+
+        _ = RunPromptAsync(url, referer, cookie, userAgent);
+    }
+
+    private async Task RunPromptAsync(string url, string? referer, string? cookie, string? userAgent)
+    {
+        try
+        {
+            await _prompts.PromptAsync(url, referer, cookie, userAgent, force: true);
+        }
+        catch (Exception ex)
+        {
+            _tray.ShowBalloon("Could not read the link", ex.Message);
+        }
     }
 
     private async Task ShowAddDialogCoreAsync(string? initialUrl)

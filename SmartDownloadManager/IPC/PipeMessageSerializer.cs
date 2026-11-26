@@ -11,6 +11,14 @@ public static class PipeMessageSerializer
         WriteIndented = false
     };
 
+    /// <summary>
+    /// The options every payload must be deserialized with. Payload classes are deserialized from a
+    /// <see cref="System.Text.Json.JsonElement"/> on the receiving side, and using the default options
+    /// there silently drops every camelCase property (the wire format is Web/camelCase), which leaves
+    /// payload objects with their initializer values.
+    /// </summary>
+    internal static JsonSerializerOptions SerializerOptions => Options;
+
     public static byte[] SerializeRequest(PipeRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -77,6 +85,8 @@ public static class PipeMessageSerializer
 
         if (request.MessageType == PipeMessageType.AddUrl && request.Payload is null)
             throw new System.IO.InvalidDataException("The AddUrl payload is required.");
+        if (request.MessageType == PipeMessageType.PromptUrl && request.Payload is null)
+            throw new System.IO.InvalidDataException("The PromptUrl payload is required.");
     }
 
     private static void ValidateResponse(PipeResponse response)
