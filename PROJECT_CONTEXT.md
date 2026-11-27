@@ -987,3 +987,19 @@ The Chromium manifest keeps its `key`, so a store install keeps the id
 **Known pre-submission items:** the Firefox gecko id is `novadm@example.com` (change to a real domain
 before submitting, then update `BrowserIntegrationDefaults` and re-run `--register`), and the Chrome
 Web Store needs a one-time $5 developer fee while Edge Add-ons and AMO are free.
+---
+
+## 15. Store extension ids (open task)
+
+The side-load build pins id `aabmcjpnkjpibbpdfkagnojbjjhiklcc` through the manifest `key`. Store builds
+cannot: **Edge rejects the `key` field**, and the Chrome Web Store assigns its own id anyway. So the two
+store ids are not known until the first upload, and each one must be added to
+`NovaDM.NativeHost/BrowserIntegrationDefaults.cs` (allowed origins) and shipped in an app update before
+a store build can reach NovaDM.
+
+Checklist when the ids arrive:
+
+1. Add `chrome-extension://<edge-id>/` and `chrome-extension://<chrome-id>/` to the allowed origins.
+2. Bump the app version, rebuild the installer, clean install.
+3. Run `NovaDM.NativeHost.exe --register` and `--verify` (the verify output lists the accepted ids).
+4. Only then announce the store listings.

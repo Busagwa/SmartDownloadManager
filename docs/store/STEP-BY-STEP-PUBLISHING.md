@@ -40,7 +40,8 @@ powershell -ExecutionPolicy Bypass -File build\Package-Extensions.ps1
 
 | Asset | Path | Used by |
 |---|---|---|
-| Chromium package | `build/dist/extensions/NovaDM-Chromium-0.4.0.zip` | Edge, Chrome |
+| Chromium store package | `build/dist/extensions/NovaDM-Chromium-0.4.0.zip` (**no `key`**) | Edge, Chrome |
+| Chromium sideload package | `build/dist/extensions/NovaDM-Chromium-0.4.0-sideload.zip` (keeps `key`) | local "Load unpacked" only |
 | Firefox package | `build/dist/extensions/NovaDM-Firefox-0.4.0.zip` | Firefox AMO |
 | Store logo 300×300 | `docs/store/artwork/store-logo-300.png` | Edge (required), Chrome (optional tile) |
 | Icon 128×128 | `docs/store/artwork/store-icon-128.png` | Chrome listing, AMO |
@@ -58,7 +59,8 @@ powershell -ExecutionPolicy Bypass -File build\Package-Extensions.ps1
 1. Create/sign in at <https://partner.microsoft.com/dashboard> — registration is **free**.
 2. Open the Edge programme: <https://partner.microsoft.com/dashboard/microsoftedge/overview>
 3. **Create new extension** → name it `NovaDM Download Assistant`.
-4. **Packages** → upload `NovaDM-Chromium-0.4.0.zip`.
+4. **Packages** → upload `NovaDM-Chromium-0.4.0.zip`. This is the package **without `key`**: Edge
+   rejects the field outright with *"The manifest shouldn't contain the key field."*
    *(Upload the same Chromium zip here as for Chrome. Do not upload the Firefox zip.)*
 5. **Store listing** (per language, e.g. English):
    - Display name, short description, detailed description → paste from
@@ -106,7 +108,8 @@ powershell -ExecutionPolicy Bypass -File build\Package-Extensions.ps1
 1. Go to the developer dashboard: <https://chrome.google.com/webstore/devconsole>
 2. Accept the developer agreement and **pay the $5** registration fee. (Reference:
    <https://developer.chrome.com/docs/webstore/register>)
-3. **New item** → upload `NovaDM-Chromium-0.4.0.zip`. The item is created immediately, unpublished.
+3. **New item** → upload `NovaDM-Chromium-0.4.0.zip` (the same keyless package as Edge; Chrome also
+   ignores the manifest `key` for store items and assigns its own id).
 4. **Store listing** tab:
    - Description → `docs/store/chromium-edge-listing.md`.
    - Category **Productivity**, language English.

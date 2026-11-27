@@ -12,12 +12,19 @@ Writes to `build/dist/extensions/`:
 
 | File | Goes to |
 |---|---|
-| `NovaDM-Chromium-<version>.zip` | Chrome Web Store **and** Microsoft Edge Add-ons |
+| `NovaDM-Chromium-<version>.zip` | Chrome Web Store **and** Microsoft Edge Add-ons — **no `key`** field |
+| `NovaDM-Chromium-<version>-sideload.zip` | Local "Load unpacked" only — keeps `key` so the pinned id matches the native host |
 | `NovaDM-Firefox-<version>.zip` | addons.mozilla.org (AMO signs it) |
 
-The Chromium manifest keeps its `key`, so the extension id stays
-`aabmcjpnkjpibbpdfkagnojbjjhiklcc` — the id the installed native host already allows. That means a
-store-installed copy works without any change to the desktop app.
+Edge rejects the manifest `key` ("The manifest shouldn't contain the key field"), and the Chrome Web
+Store assigns its own id regardless, so **store packages are built without `key`** and the side-load
+package keeps it.
+
+That has a consequence: a store build gets a **different extension id** from
+`aabmcjpnkjpibbpdfkagnojbjjhiklcc`. After the first upload, copy the id the dashboard shows, add
+`chrome-extension://<that-id>/` to `BrowserIntegrationDefaults` (native host allowed origins), rebuild,
+reinstall and re-run `--register`. Until that app update ships, a store build can load but cannot reach
+NovaDM.
 
 ## 2. Before submitting (30 minutes of tidying that saves a rejection)
 
