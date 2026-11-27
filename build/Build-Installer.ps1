@@ -1,30 +1,36 @@
 <#
 .SYNOPSIS
-    Builds the redistributable NovaDM installer.
+    Builds a redistributable NovaDM installer.
 
 .DESCRIPTION
-    One command, reproducible:
-      1. publishes the WPF app self-contained (win-x64, multi-file)
-      2. publishes the native messaging host self-contained as a single compressed file
-      3. generates the application icon when it is missing
-      4. compiles build\NovaDM.iss with Inno Setup 6
-      5. prints the artifact path, size and SHA-256
+    One command, reproducible. Produces one of two variants:
 
-    The result is build\dist\NovaDM-Setup-<version>.exe. It installs per-user, without elevation,
-    because the browser integration is registered in HKCU.
+      (default)  full   - self-contained app + bundled yt-dlp/ffmpeg. Needs nothing installed. ~150 MB.
+      -Slim             - framework-dependent app, no bundled tools. ~4 MB, but requires the
+                          .NET 10 Desktop Runtime and a user-supplied yt-dlp/ffmpeg in
+                          %LOCALAPPDATA%\NovaDM\Tools.
+
+    Both variants share one AppId, so installing either over the other upgrades rather than
+    duplicating the product.
+
+    Steps: publish the payload, compile build\NovaDM.iss with Inno Setup 6, then report the artifact
+    path, size and SHA-256.
+
+.PARAMETER Slim
+    Build the small framework-dependent variant.
 
 .PARAMETER DotnetPath
-    Path to a dotnet executable that has an SDK. Resolved automatically when omitted, and a
-    per-user SDK is preferred over a broken machine-wide one.
+    Path to a dotnet executable that has an SDK. Resolved automatically when omitted.
 
 .PARAMETER IsccPath
     Path to ISCC.exe. Defaults to a per-user Inno Setup 6 install, then Program Files.
 
 .PARAMETER SkipPublish
-    Reuse the existing build\out payload instead of publishing again.
+    Reuse the existing payload instead of publishing again.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1
+    powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1 -Slim
 #>
 [CmdletBinding()]
 param(
@@ -32,6 +38,7 @@ param(
     [string] $Runtime = 'win-x64',
     [string] $DotnetPath,
     [string] $IsccPath,
+    [switch] $Slim,
     [switch] $SkipPublish
 )
 
@@ -69,8 +76,7 @@ or pass -IsccPath <path to ISCC.exe>.
 
 <#
     A `dotnet` on PATH is not proof of a usable SDK: the machine-wide install can be damaged while the
-    executable still runs (it then reports "No SDKs were found"). Probe each candidate for an actual SDK
-    and prefer the per-user install, which needs no elevation to repair.
+    executable still runs (it then reports "No SDKs were found"). Probe each candidate for an actual SDK.
 #>
 function Resolve-Dotnet {
     param([string] $Explicit)
@@ -93,10 +99,7 @@ function Resolve-Dotnet {
 
         $sdks = & $candidate --list-sdks 2>$null
         if ($LASTEXITCODE -eq 0 -and $sdks) {
-            return [pscustomobject]@{
-                Exe  = $candidate
-                Sdks = ($sdks -join '; ')
-            }
+            return [pscustomobject]@{ Exe = $candidate; Sdks = ($sdks -join '; ') }
         }
     }
 
@@ -115,8 +118,9 @@ or pass -DotnetPath <path to dotnet.exe>.
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $buildDirectory = $PSScriptRoot
 $payloadRoot    = Join-Path $buildDirectory 'out'
-$appPayload     = Join-Path $payloadRoot 'app'
-$hostPayload    = Join-Path $payloadRoot 'nativehost'
+$variantSuffix  = if ($Slim) { '-slim' } else { '' }
+$appPayload     = Join-Path $payloadRoot "app$variantSuffix"
+$hostPayload    = Join-Path $payloadRoot "nativehost$variantSuffix"
 $iconPath       = Join-Path $repositoryRoot 'SmartDownloadManager\Assets\NovaDM.ico'
 $appProject     = Join-Path $repositoryRoot 'SmartDownloadManager\NovaDM.csproj'
 $hostProject    = Join-Path $repositoryRoot 'NovaDM.NativeHost\NovaDM.NativeHost.csproj'
@@ -126,7 +130,7 @@ $iscc = Resolve-Iscc -Explicit $IsccPath
 $dotnet = $null
 if (-not $SkipPublish) { $dotnet = Resolve-Dotnet -Explicit $DotnetPath }
 
-Write-Host 'NovaDM installer build' -ForegroundColor Cyan
+Write-Host ("NovaDM installer build [{0}]" -f $(if ($Slim) { 'slim, framework-dependent' } else { 'full, self-contained' })) -ForegroundColor Cyan
 Write-Host ("  repository : {0}" -f $repositoryRoot)
 Write-Host ("  iscc       : {0}" -f $iscc)
 if ($dotnet) { Write-Host ("  dotnet     : {0}  [{1}]" -f $dotnet.Exe, $dotnet.Sdks) }
@@ -140,30 +144,52 @@ if (-not (Test-Path $iconPath)) {
 
 if (-not $SkipPublish) {
     Write-Host ''
-    Write-Host 'Publishing the application (self-contained)...' -ForegroundColor Yellow
+    Write-Host ("Publishing the application ({0})..." -f $(if ($Slim) { 'framework-dependent, no tools' } else { 'self-contained' })) -ForegroundColor Yellow
     Remove-Item $appPayload -Recurse -Force -ErrorAction SilentlyContinue
-    & $dotnet.Exe publish $appProject -c $Configuration -r $Runtime --self-contained true `
-        -p:PublishSingleFile=false -p:DebugType=None -p:GenerateDocumentationFile=false `
-        -o $appPayload --nologo -v quiet
+
+    $appArgs = @(
+        'publish', $appProject, '-c', $Configuration, '-r', $Runtime,
+        "-p:PublishSingleFile=false", "-p:DebugType=None", "-p:GenerateDocumentationFile=false",
+        "-o", $appPayload
+    )
+    if ($Slim) { $appArgs += @('--self-contained', 'false', '-p:BundleTools=false') }
+    else       { $appArgs += @('--self-contained', 'true') }
+
+    & $dotnet.Exe @appArgs --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $appProject." }
 
-    Write-Host 'Publishing the native messaging host (self-contained, single file)...' -ForegroundColor Yellow
+    Write-Host 'Publishing the native messaging host...' -ForegroundColor Yellow
     Remove-Item $hostPayload -Recurse -Force -ErrorAction SilentlyContinue
-    & $dotnet.Exe publish $hostProject -c $Configuration -r $Runtime --self-contained true `
-        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
-        -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:GenerateDocumentationFile=false `
-        -o $hostPayload --nologo -v quiet
+
+    $hostArgs = @(
+        'publish', $hostProject, '-c', $Configuration, '-r', $Runtime,
+        '-p:PublishSingleFile=true', '-p:DebugType=None', '-p:GenerateDocumentationFile=false',
+        '-o', $hostPayload
+    )
+    if ($Slim) { $hostArgs += @('--self-contained', 'false') }
+    else       { $hostArgs += @('--self-contained', 'true', '-p:EnableCompressionInSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true') }
+
+    & $dotnet.Exe @hostArgs --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $hostProject." }
 }
 
-# Payload sanity: a missing tool would ship a download manager that cannot merge video.
-foreach ($required in @(
+# Payload sanity. A missing tool in the full build would ship a download manager that cannot merge
+# video; a present tool in the slim build would defeat the point of the variant.
+$required = @(
     (Join-Path $appPayload 'NovaDM.exe'),
-    (Join-Path $appPayload 'Tools\yt-dlp.exe'),
-    (Join-Path $appPayload 'Tools\ffmpeg.exe'),
     (Join-Path $hostPayload 'NovaDM.NativeHost.exe')
-)) {
-    if (-not (Test-Path $required)) { throw "Required payload file is missing: $required" }
+)
+if (-not $Slim) {
+    $required += (Join-Path $appPayload 'Tools\yt-dlp.exe')
+    $required += (Join-Path $appPayload 'Tools\ffmpeg.exe')
+}
+foreach ($item in $required) {
+    if (-not (Test-Path $item)) { throw "Required payload file is missing: $item" }
+}
+if ($Slim) {
+    foreach ($unwanted in @((Join-Path $appPayload 'Tools\yt-dlp.exe'), (Join-Path $appPayload 'Tools\ffmpeg.exe'))) {
+        if (Test-Path $unwanted) { throw "The slim payload must not contain $unwanted" }
+    }
 }
 
 $payloadFiles = Get-ChildItem $appPayload, $hostPayload -Recurse -File
@@ -172,10 +198,13 @@ Write-Host ("  payload    : {0} files, {1} MB" -f $payloadFiles.Count, $payloadS
 
 Write-Host ''
 Write-Host 'Compiling the installer...' -ForegroundColor Yellow
-& $iscc $issPath
+$isccArgs = @($issPath)
+if ($Slim) { $isccArgs = @('/DSlimBuild=1') + $isccArgs }
+& $iscc @isccArgs
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
 
 $artifact = Get-ChildItem (Join-Path $buildDirectory 'dist') -Filter 'NovaDM-Setup-*.exe' |
+            Where-Object { if ($Slim) { $_.Name -like '*-slim.exe' } else { $_.Name -notlike '*-slim.exe' } } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
 
@@ -193,7 +222,8 @@ Write-Host 'Silent install for testing:'
 Write-Host ("  Start-Process '{0}' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait" -f $artifact.FullName)
 
 [pscustomobject]@{
-    Path   = $artifact.FullName
-    SizeMb = [math]::Round($artifact.Length / 1MB, 1)
-    Sha256 = $hash
+    Path     = $artifact.FullName
+    SizeMb   = [math]::Round($artifact.Length / 1MB, 1)
+    Sha256   = $hash
+    Variant  = if ($Slim) { 'slim' } else { 'full' }
 }

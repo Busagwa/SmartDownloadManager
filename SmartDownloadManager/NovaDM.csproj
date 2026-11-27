@@ -20,6 +20,13 @@
 
     <!-- English-only framework satellite resources: the self-contained publish is much smaller. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <!--
+      Set to false for the "slim" installer: the 187 MB of yt-dlp + ffmpeg are then left out and a
+      user supplies them in %LOCALAPPDATA%\NovaDM\Tools. Default is true so ordinary builds and
+      development keep the tools.
+    -->
+    <BundleTools Condition="'$(BundleTools)' == ''">true</BundleTools>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,7 +35,7 @@
     <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(BundleTools)' == 'true'">
     <None Update="Tools\yt-dlp.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

@@ -1,0 +1,131 @@
+NovaDM 0.5.0 - TEST BUILD
+=========================
+
+Thanks for testing. This is an early build: expect rough edges, and please tell me
+what breaks. Nothing here touches your files unless you ask it to download them.
+
+
+WHAT THIS INSTALLS
+------------------
+* NovaDM itself, installed for your user account only:
+      %LOCALAPPDATA%\Programs\NovaDM
+  No administrator password is needed, and nothing is installed machine-wide.
+* A small helper ("native messaging host") that lets the browser extension talk
+  to NovaDM.
+* The browser extension files, unpacked, so you can load them yourself:
+      %LOCALAPPDATA%\Programs\NovaDM\BrowserExtension\Chromium
+      %LOCALAPPDATA%\Programs\NovaDM\BrowserExtension\Firefox
+  Shortcut: Start menu -> NovaDM -> "NovaDM browser extension" opens that folder.
+
+Your downloads, settings and history live in  %LOCALAPPDATA%\NovaDM  and are kept
+if you uninstall.
+
+
+BEFORE YOU START - TWO THINGS THAT WILL BITE YOU
+------------------------------------------------
+1. DO NOT RUN NOVADM AS ADMINISTRATOR.
+   If NovaDM is elevated and your browser is not, Windows blocks the browser
+   extension from reaching the app and the download button will say
+   "NovaDM: desktop_timeout". Start it normally from the Start menu.
+
+2. The installer is unsigned, so Windows will say "Windows protected your PC".
+   Click "More info", then "Run anyway". Some antivirus products will scan the
+   first launch and make it slow once.
+
+
+STEP 1 - INSTALL
+----------------
+Run NovaDM-Setup-0.5.0.exe and click through the wizard.
+
+
+STEP 2 - START NOVADM
+---------------------
+Start menu -> NovaDM. It opens a window and stays in the tray when you close it.
+
+
+STEP 3 - LOAD THE BROWSER EXTENSION
+-----------------------------------
+Chrome, Edge or Opera:
+  1. Type  chrome://extensions  in the address bar
+     (Edge: edge://extensions        Opera: opera://extensions)
+  2. Turn ON "Developer mode" (top right on Chrome/Edge).
+  3. Click "Load unpacked".
+  4. Select this folder:
+         %LOCALAPPDATA%\Programs\NovaDM\BrowserExtension\Chromium
+     Tip: Start menu -> NovaDM -> "NovaDM browser extension" opens the parent
+     folder; then open the "Chromium" folder inside it.
+
+Firefox: NOT READY YET in this build - see the last section.
+
+
+STEP 4 - RESTART THE BROWSER
+----------------------------
+Close the browser completely and open it again. It reads the helper registration
+only at start-up, so without a restart the extension cannot find NovaDM.
+
+
+STEP 5 - TRY IT
+---------------
+1. Open any video, for example https://www.youtube.com/watch?v=aqz-KE-bpKQ
+2. Move the mouse over the video.
+3. A blue button appears near the top-right of the video:
+      "Download with NovaDM"
+4. Click it. NovaDM shows its own small window with the video title.
+   Click "Download" there and the download starts.
+
+Also try: copy any download link anywhere in Windows - NovaDM notices it and
+offers it in the same small window.
+
+
+TROUBLESHOOTING
+---------------
+"Specified native messaging host not found"
+    A different (usually older) copy of the extension is loaded. Look at the ID
+    on the extension card: it must be
+        aabmcjpnkjpibbpdfkagnojbjjhiklcc
+    If it is anything else, remove that extension and load the folder above
+    again. Never load a copy from a Downloads or release ZIP folder.
+
+"NovaDM: desktop_timeout" or "NovaDM is not running"
+    NovaDM is not running, or it is running as administrator. Start it normally.
+
+The button does not appear
+    Make sure the browser was restarted after installing, and that the extension
+    is enabled on the page's site (Chrome: the puzzle-piece icon).
+
+"This extension is not from the Chrome Web Store"
+    Expected - this is a hand-loaded test build. Keep it.
+
+After installing a newer NovaDM build
+    Open chrome://extensions and click the reload arrow on the NovaDM card, so it
+    picks up the updated files.
+
+Where to see errors
+    Chrome/Edge: chrome://extensions -> "Errors" on the NovaDM card.
+    NovaDM's own helper log: %LOCALAPPDATA%\NovaDM\logs\nativehost.log
+
+
+SLIM BUILD (NovaDM-Setup-0.5.0-slim.exe)
+----------------------------------------
+The slim installer is much smaller because it does NOT include the .NET runtime
+or the video tools. It requires the ".NET 10 Desktop Runtime" to be installed,
+and video downloads need yt-dlp and FFmpeg. If you use the slim build, put these
+two files here:
+
+      %LOCALAPPDATA%\NovaDM\Tools\yt-dlp.exe
+      %LOCALAPPDATA%\NovaDM\Tools\ffmpeg.exe
+
+NovaDM also looks next to its own executable and on PATH. Plain HTTP downloads
+work without either tool; merging video+audio and stream (HLS/DASH) downloads
+need FFmpeg, and site support (YouTube, X, TikTok...) needs yt-dlp.
+
+
+WHAT IS NOT DONE YET
+--------------------
+* Firefox support is implemented but its in-page button does not appear yet.
+* A browser download you intercept is not cancelled, so the browser still keeps
+  its own copy. Use "Download with NovaDM" instead of the browser's downloader.
+* No scheduler, proxy, authentication, playlist or checksum support yet.
+
+This build is for testing, not daily use. Do not install it on a work machine
+you depend on.

@@ -1,11 +1,15 @@
 ; NovaDM installer (Inno Setup 6)
 ;
-; Build with:  powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1
+; Build with:  powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1            (full)
+;              powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1 -Slim      (slim)
 ; or directly: "%LOCALAPPDATA%\InnoSetup6\ISCC.exe" build\NovaDM.iss
+;              "%LOCALAPPDATA%\InnoSetup6\ISCC.exe" /DSlimBuild=1 build\NovaDM.iss
 ;
 ; Layout produced by Build-Installer.ps1 (relative to this file):
-;   out\app\         self-contained NovaDM.exe, its runtime, and Tools\yt-dlp.exe + ffmpeg.exe
-;   out\nativehost\  single-file self-contained NovaDM.NativeHost.exe
+;   out\app\               self-contained NovaDM.exe, its runtime, and Tools\yt-dlp.exe + ffmpeg.exe
+;   out\nativehost\        single-file self-contained NovaDM.NativeHost.exe
+;   out\app-slim\          framework-dependent NovaDM.exe (needs the .NET 10 Desktop Runtime), no Tools
+;   out\nativehost-slim\   framework-dependent NovaDM.NativeHost.exe
 ;
 ; Design notes
 ;   * Per-user install, no elevation. The native messaging registration is HKCU-only, so an
@@ -14,6 +18,7 @@
 ;     reads lives under {app} and is removed by the uninstaller.
 ;   * The browser extension is installed as files only. Chrome/Edge/Firefox cannot be made to
 ;     load an extension silently, so the user does one "Load unpacked" step.
+;   * One AppId for both variants: installing one over the other upgrades instead of duplicating.
 
 #define AppName        "NovaDM"
 #define AppVersion     "0.5.0"
@@ -22,16 +27,38 @@
 #define HostExeName    "NovaDM.NativeHost.exe"
 #define AppId          "{{8E6F1C24-3B7A-4D51-9C2E-5A1F0B7D4E63}"
 
+; /D values are strings in ISPP, so derive an integer flag rather than comparing the /D value.
+#ifdef SlimBuild
+  #define IsSlim 1
+#else
+  #define IsSlim 0
+#endif
+
+#if IsSlim
+  #define AppPayload    "out\app-slim"
+  #define HostPayload   "out\nativehost-slim"
+  #define OutputName    AppName + "-Setup-" + AppVersion + "-slim"
+  #define VariantSuffix " (slim)"
+#else
+  #define AppPayload    "out\app"
+  #define HostPayload   "out\nativehost"
+  #define OutputName    AppName + "-Setup-" + AppVersion
+  #define VariantSuffix ""
+#endif
+
 [Setup]
 AppId={#AppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#AppName} {#AppVersion}{#VariantSuffix}
 AppPublisher={#AppPublisher}
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} Setup
 VersionInfoProductName={#AppName}
+
+; Shown on the final wizard page, and also installed next to the app.
+InfoAfterFile=READ-ME-FIRST.txt
 
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
@@ -51,7 +78,7 @@ CloseApplicationsFilter=*.exe
 RestartApplications=no
 
 OutputDir=dist
-OutputBaseFilename={#AppName}-Setup-{#AppVersion}
+OutputBaseFilename={#OutputName}
 SetupIconFile=..\SmartDownloadManager\Assets\NovaDM.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName} {#AppVersion}
@@ -74,16 +101,17 @@ Name: "autostart";   Description: "Start NovaDM when I sign in"; GroupDescriptio
 
 [Files]
 ; Application, its self-contained runtime, and Tools\ (yt-dlp + ffmpeg).
-Source: "out\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#AppPayload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Native messaging host, kept in its own folder so the manifests can live beside it.
-Source: "out\nativehost\{#HostExeName}"; DestDir: "{app}\NativeHost"; Flags: ignoreversion
+Source: "{#HostPayload}\*"; DestDir: "{app}\NativeHost"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Browser extension sources, for the one-time "Load unpacked" step.
 Source: "..\BrowserExtension\Chromium\*"; DestDir: "{app}\BrowserExtension\Chromium"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\BrowserExtension\Firefox\*";  DestDir: "{app}\BrowserExtension\Firefox";  Flags: ignoreversion recursesubdirs createallsubdirs
 
 Source: "..\PROJECT_CONTEXT.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "READ-ME-FIRST.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}";                    Filename: "{app}\{#AppExeName}"
@@ -118,6 +146,44 @@ Filename: "{app}\NativeHost\{#HostExeName}"; \
 Type: filesandordirs; Name: "{app}\NativeHost"
 
 [Code]
+#if IsSlim
+function DesktopRuntimePresent(): Boolean;
+var
+  FindRec: TFindRec;
+  SearchPath: String;
+begin
+  Result := False;
+  SearchPath := ExpandConstant('{pf}\dotnet\shared\Microsoft.WindowsDesktop.App');
+  if FindFirst(SearchPath + '\10.*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          Result := True;
+      until Result or not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if not DesktopRuntimePresent() then
+  begin
+    // Non-fatal on purpose: the runtime can be installed afterwards, and refusing outright would be
+    // worse than a clear warning.
+    if MsgBox('This is the slim build and it needs the .NET 10 Desktop Runtime, which was not found on this PC.'
+              + #13#10 + #13#10 +
+              'Install it from https://dotnet.microsoft.com/download/dotnet/10.0 (choose "Desktop Runtime"), '
+              + 'then start NovaDM again.' + #13#10 + #13#10 +
+              'Continue with the installation anyway?', mbConfirmation, MB_YESNO) = IDNO then
+      Result := False;
+  end;
+end;
+#endif
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
