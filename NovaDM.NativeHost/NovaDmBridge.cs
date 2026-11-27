@@ -67,6 +67,11 @@ internal sealed class NovaDmBridge
                 MessageType = PipeMessageType.PromptUrl,
                 Payload = DeserializePromptPayload(request.Payload)
             },
+            NativeMessageType.Download => new PipeRequest
+            {
+                MessageType = PipeMessageType.Download,
+                Payload = DeserializeDownloadPayload(request.Payload)
+            },
             _ => throw new InvalidDataException("The native messaging type is not supported.")
         };
     }
@@ -87,8 +92,23 @@ internal sealed class NovaDmBridge
             : throw new InvalidDataException("The Prompt payload is invalid.");
     }
 
-    private static AddUrlPayload DeserializeAddUrlPayload(JsonElement? payload)
+    private static DownloadUrlPayload DeserializeDownloadPayload(JsonElement? payload)
     {
+        if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("The Download payload is required.");
+
+        return element.Deserialize<NativePromptPayload>(NativeMessageProtocol.JsonOptions) is { } nativePayload
+            ? new DownloadUrlPayload
+            {
+                Url = nativePayload.Url,
+                Referer = nativePayload.Referer,
+                UserAgent = nativePayload.UserAgent,
+                Cookie = nativePayload.Cookie
+            }
+            : throw new InvalidDataException("The Download payload is invalid.");
+    }
+
+    private static AddUrlPayload DeserializeAddUrlPayload(JsonElement? payload)    {
         if (payload is not JsonElement element || element.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("The AddUrl payload is required.");
 

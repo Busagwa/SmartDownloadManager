@@ -18,6 +18,23 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Capture anything that would otherwise vanish: a tester can attach novadm.log and we see the
+        // exception instead of "it did not work".
+        AppLog.Info($"NovaDM {typeof(App).Assembly.GetName().Version} starting on {Environment.OSVersion.VersionString}");
+        DispatcherUnhandledException += (_, args) =>
+        {
+            AppLog.Error("Unhandled dispatcher exception", args.Exception);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            AppLog.Error("Unhandled application exception", args.ExceptionObject as Exception);
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            AppLog.Error("Unobserved task exception", args.Exception);
+        };
+
         try
         {
             _instanceMutex = InstanceMutex.Acquire();
@@ -55,6 +72,14 @@ public partial class App : Application
                     // seconds, and the pipe reply must come back immediately.
                     cancellationToken.ThrowIfCancellationRequested();
                     window.ShowPromptFromIpc(payload.Url, payload.Referer, payload.Cookie, payload.UserAgent);
+                    return ValueTask.CompletedTask;
+                },
+                downloadUrlAsync: (payload, cancellationToken) =>
+                {
+                    // Same rule: acknowledge now, transfer afterwards. The user clicked a download
+                    // button in the browser, so there is nothing left to ask them.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    window.ShowPromptFromBrowser(payload.Url, payload.Referer, payload.Cookie, payload.UserAgent);
                     return ValueTask.CompletedTask;
                 });
             var dispatcher = new PipeRequestDispatcher(bridge);

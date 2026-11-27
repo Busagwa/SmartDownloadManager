@@ -63,6 +63,21 @@ function getJson(url) {
   }
   if (!ready) { console.log('RESULT: no laid-out video element'); ws.close(); process.exit(2); }
 
+  // The video can be laid out before the content script finishes its own start-up (YouTube is a
+  // single-page app that hydrates late), so wait for the marker it sets on <html> before hovering.
+  let marked = false;
+  for (let i = 0; i < 30; i++) {
+    marked = await evaluate(`document.documentElement.getAttribute('data-novadm-overlay') === 'loaded'`);
+    if (marked) break;
+    await sleep(500);
+  }
+  if (!marked) {
+    const marker = await evaluate(`document.documentElement.getAttribute('data-novadm-overlay')`);
+    console.log(`RESULT: content script did not start (marker=${JSON.stringify(marker)})`);
+    ws.close();
+    process.exit(3);
+  }
+
   const info = await evaluate(`(() => {
     const cands = [...document.querySelectorAll('video')].map(v => ({ v, r: v.getBoundingClientRect() }))
       .filter(o => o.r.width > 100 && o.r.height > 60)

@@ -11,7 +11,14 @@ public enum PipeMessageType
     /// Unlike AddUrl this never opens a modal dialog and returns immediately, so it is safe to call
     /// from a content script on every click.
     /// </summary>
-    PromptUrl
+    PromptUrl,
+
+    /// <summary>
+    /// Start a download immediately, with no dialog and no prompt. Used when the user clicked a real
+    /// download button in the browser: they already said "down my file", so asking again is noise.
+    /// The reply is sent before the transfer begins.
+    /// </summary>
+    Download
 }
 
 public sealed class PipeRequest
@@ -68,6 +75,15 @@ public sealed class AddUrlPayload
 
 /// <summary>A page or media URL the browser wants the user to be offered. Browser-supplied context is optional.</summary>
 public sealed class PromptUrlPayload
+{
+    public string Url { get; init; } = "";
+    public string? Referer { get; init; }
+    public string? UserAgent { get; init; }
+    public string? Cookie { get; init; }
+}
+
+/// <summary>A URL the browser wants downloaded right now, with the page context that authorizes it.</summary>
+public sealed class DownloadUrlPayload
 {
     public string Url { get; init; } = "";
     public string? Referer { get; init; }

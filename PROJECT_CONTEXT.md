@@ -8,14 +8,14 @@
 
 ## 0. CURRENT STATE - read this first
 
-**Last session end:** 2026-11-27, version **0.6.0** (extension 0.3.0).
+**Last session end:** 2026-11-27, version **0.7.1** (extension 0.4.0).
 
 | | |
 |---|---|
-| Shareable artifacts | `build\dist\NovaDM-Setup-0.6.0.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
-| Installed on this machine | 0.6.0 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
+| Shareable artifacts | `build\dist\NovaDM-Setup-0.7.1.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
+| Installed on this machine | 0.7.1 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
 | App/browser round trip | **Working in Chromium, Opera and Firefox** - in-page button → app floating prompt |
-| Download capture | **Working**: a download started in the browser is cancelled and offered by NovaDM; HLS/DASH streams on any site are detected |
+| Download capture | **Working**: a download started in the browser is cancelled and queued in NovaDM **automatically** (no prompt); HLS/DASH streams on any site are detected |
 | In-app help | Toolbar **"Browser extension"** button: load steps, resolved folder path, Copy path, open-folder buttons, live registration status |
 
 **Build and install rule (the user relies on this to see what changed)**
@@ -23,9 +23,9 @@
 Every change is delivered as a **clean install of a bumped version**: stop the app, uninstall the previous
 version, delete any leftovers, install the new `NovaDM-Setup-<version>.exe`, then run `--verify` and the
 browser tests. The version is bumped for every delivered build so the Windows app list and the
-`NovaDM.exe` file version prove which build is running (`0.6.0.0` today).
+`NovaDM.exe` file version prove which build is running (`0.7.1.0` today).
 
-**The extension is a separate version (0.3.0) and Chrome does not hot-reload it.** After installing a new
+**The extension is a separate version (0.4.0) and Chrome does not hot-reload it.** After installing a new
 build, the already-loaded unpacked extension keeps running the OLD code until the browser restarts or the
 card is reloaded in `chrome://extensions`. This cost a confusing round: 0.2.0 only observed downloads, so
 "takeover does not work" was really "the old extension is still loaded".
@@ -944,4 +944,23 @@ installed on this machine. The script prints the resulting signature status and 
 - Friends: right-click the setup exe -> Properties -> **Unblock**, then SmartScreen *More info* -> *Run anyway*.
 - Publish the **SHA-256** next to the download so they can confirm the file (`Get-FileHash`).
 - The uninstaller inside the setup is not signed even when the setup is (Inno signs it only through its own
-  `SignTool` directive); that is cosmetic and can be closed later with the Windows SDK installed.
+  `SignTool` directive); that is cosmetic and can be closed later with the Windows SDK installed.
+
+---
+
+## 13. Diagnostics: what gets recorded, and where
+
+Everything lives under `%LOCALAPPDATA%\NovaDM\logs` and **Settings -> Open logs folder** opens it.
+
+| File | Written by | Contains |
+|---|---|---|
+| `novadm.log` | `Services/AppLog.cs` | App start with version and OS, every completed/failed download (name, bytes, error, URL without its query string), every IPC failure with the message type and exception, and all three unhandled-exception hooks (dispatcher, AppDomain, unobserved task). Rotates at 2 MB to `novadm.log.1`. |
+| `media-tools.log` | `Media/MediaToolLog.cs` | yt-dlp / FFmpeg failures: exit code, the last stderr lines, full output truncated at 20 KB. |
+| `nativehost.log` | `NovaDmBridge` / host | Native-messaging failures only (browser could not launch the host, pipe timeout, protocol mismatch). |
+
+Deliberate rules: cookies and `Authorization:` values are replaced with `<redacted>`, URLs are logged
+without their query string (signed tokens live there), and logging can never throw into a download.
+
+This is local-only by design - nothing is uploaded. A tester sends `novadm.log` (plus `media-tools.log`
+when a video failed) and the cause is usually visible in one glance. Automatic upload would need a
+consent screen and an endpoint, which is a product decision rather than a logging one.

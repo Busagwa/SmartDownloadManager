@@ -1,4 +1,4 @@
-﻿using NovaDM.Services;
+using NovaDM.Services;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Windows;
@@ -39,6 +39,21 @@ public partial class SettingsWindow : FluentWindow
         if (dialog.ShowDialog(this) == true) FolderBox.Text = dialog.FolderName;
     }
 
+    private void OpenLogs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(NovaDM.Services.AppLog.Directory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{NovaDM.Services.AppLog.Directory}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception)
+        {
+            // Opening Explorer is a convenience; never block the dialog on it.
+        }
+    }
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private async void Save_Click(object sender, RoutedEventArgs e)

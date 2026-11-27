@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "NovaDM Browser Integration",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Send media to NovaDM: a floating download button over videos, media detection on any site, and download takeover.",
   "browser_specific_settings": {
     "gecko": {
@@ -40,16 +40,16 @@
     "default_title": "NovaDM",
     "default_popup": "popup/popup.html",
     "default_icon": {
-      "16": "icons/icon16.svg",
-      "32": "icons/icon32.svg",
-      "48": "icons/icon48.svg",
-      "128": "icons/icon128.svg"
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
     }
   },
   "icons": {
-    "16": "icons/icon16.svg",
-    "32": "icons/icon32.svg",
-    "48": "icons/icon48.svg",
-    "128": "icons/icon128.svg"
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }

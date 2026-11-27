@@ -49,7 +49,7 @@ browser.contextMenus.onClicked.addListener((info, tab) => {
 
     if (info.menuItemId === "novadm-download-link") {
         const url = info.linkUrl || info.srcUrl;
-        return url ? novadmPromptFor(url, info.pageUrl || tab?.url || url) : undefined;
+        return url ? novadmDownloadFor(url, info.pageUrl || tab?.url || url) : undefined;
     }
 
     if (info.menuItemId === "novadm-download-detected") {
@@ -70,6 +70,19 @@ function novadmPromptFor(url, referer) {
     if (!url) return Promise.resolve({ success: false, error: "nothing to send" });
 
     return sendNativeMessage("Prompt", {
+        url,
+        referer: referer || url,
+        userAgent: navigator.userAgent
+    })
+        .then((response) => ({ success: Boolean(response && response.success), error: response?.errorCode ?? null }))
+        .catch((error) => ({ success: false, error: String(error && error.message ? error.message : error) }));
+}
+
+/** Start a download immediately, with no prompt. Used for explicit picks and button clicks. */
+function novadmDownloadFor(url, referer) {
+    if (!url) return Promise.resolve({ success: false, error: "nothing to send" });
+
+    return sendNativeMessage("Download", {
         url,
         referer: referer || url,
         userAgent: navigator.userAgent
@@ -105,7 +118,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
 
     if (message && message.type === "sendDetected") {
         const url = typeof message.url === "string" ? message.url : "";
-        return novadmPromptFor(url, message.pageUrl || url);
+        return novadmDownloadFor(url, message.pageUrl || url);
     }
 
     if (message && message.type === "pendingDownloads") {
@@ -121,7 +134,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
         const download = takeDownload(message.downloadId);
         if (!download) return Promise.resolve({ success: false });
 
-        return novadmPromptFor(download.url, download.referrer || download.url);
+        return novadmDownloadFor(download.url, download.referrer || download.url);
     }
 
     if (message && message.type === "getSettings") {

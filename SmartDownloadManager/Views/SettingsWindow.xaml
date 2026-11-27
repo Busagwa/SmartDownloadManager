@@ -1,4 +1,4 @@
-﻿<ui:FluentWindow x:Class="NovaDM.Views.SettingsWindow"
+<ui:FluentWindow x:Class="NovaDM.Views.SettingsWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -43,6 +43,8 @@
             <ui:ToggleSwitch x:Name="MonitorToggle" Content="Watch the clipboard for download links" Margin="0,10,0,0" />
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <ui:Button Content="Open logs folder" Margin="0,0,8,0" Click="OpenLogs_Click"
+                           ToolTip="novadm.log and media-tools.log live here - attach them when reporting a problem" />
                 <ui:Button Content="Cancel" Margin="0,0,8,0" Click="Cancel_Click" />
                 <ui:Button Content="Save" Appearance="Primary" Click="Save_Click" />
             </StackPanel>

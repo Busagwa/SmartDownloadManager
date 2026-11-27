@@ -29,7 +29,13 @@ public enum NativeMessageType
     /// Asks the app to show its floating "download this video" prompt for a page or media URL.
     /// Used by the in-page overlay button; answered immediately.
     /// </summary>
-    Prompt
+    Prompt,
+
+    /// <summary>
+    /// Starts a download immediately with no prompt. Used when the user clicked a real download
+    /// button and the browser already gave up its own copy.
+    /// </summary>
+    Download
 }
 
 public sealed class NativeMessageRequest

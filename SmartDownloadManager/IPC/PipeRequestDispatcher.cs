@@ -31,8 +31,12 @@ public sealed class PipeRequestDispatcher
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            // The reply stays generic (it may reach a web page), but the log gets the detail.
+            NovaDM.Services.AppLog.Error(
+                $"IPC {request?.MessageType.ToString() ?? "unknown"} failed.",
+                ex);
             return PipeMessageSerializer.SerializeResponse(
                 PipeResponse.Failed(request?.RequestId ?? Guid.Empty, "request_failed", "The IPC request could not be completed."));
         }
@@ -62,13 +66,17 @@ public sealed class PipeRequestDispatcher
                 await _bridge.PromptUrlAsync(prompt, cancellationToken).ConfigureAwait(false);
                 return PipeResponse.Succeeded(request.RequestId);
 
+            case PipeMessageType.Download:
+                DownloadUrlPayload download = DeserializeDownloadPayload(request.Payload);
+                await _bridge.DownloadUrlAsync(download, cancellationToken).ConfigureAwait(false);
+                return PipeResponse.Succeeded(request.RequestId);
+
             default:
                 return PipeResponse.Failed(request.RequestId, "unsupported_message", "The IPC message type is not supported.");
         }
     }
 
-    private static AddUrlPayload DeserializeAddUrlPayload(object? payload)
-    {
+    private static AddUrlPayload DeserializeAddUrlPayload(object? payload)    {
         AddUrlPayload? result = DeserializePayload<AddUrlPayload>(payload, "AddUrl");
         if (result is null || string.IsNullOrWhiteSpace(result.Url))
             throw new System.IO.InvalidDataException("The AddUrl payload must contain a URL.");
@@ -87,6 +95,20 @@ public sealed class PipeRequestDispatcher
         EnsureBounded(result.Referer, PipeNames.MaximumUrlLength, "PromptUrl referer");
         EnsureBounded(result.UserAgent, PipeNames.MaximumHeaderLength, "PromptUrl user agent");
         EnsureBounded(result.Cookie, PipeNames.MaximumHeaderLength, "PromptUrl cookie");
+
+        return result;
+    }
+
+    private static DownloadUrlPayload DeserializeDownloadPayload(object? payload)
+    {
+        DownloadUrlPayload? result = DeserializePayload<DownloadUrlPayload>(payload, "Download");
+        if (result is null || string.IsNullOrWhiteSpace(result.Url))
+            throw new System.IO.InvalidDataException("The Download payload must contain a URL.");
+
+        EnsureHttpUrl(result.Url, "Download");
+        EnsureBounded(result.Referer, PipeNames.MaximumUrlLength, "Download referer");
+        EnsureBounded(result.UserAgent, PipeNames.MaximumHeaderLength, "Download user agent");
+        EnsureBounded(result.Cookie, PipeNames.MaximumHeaderLength, "Download cookie");
 
         return result;
     }

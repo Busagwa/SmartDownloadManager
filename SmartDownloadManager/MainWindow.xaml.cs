@@ -1,4 +1,5 @@
 using NovaDM.Helpers;
+using NovaDM.Media;
 using NovaDM.Models;
 using NovaDM.Services;
 using NovaDM.Views;
@@ -144,6 +145,92 @@ public partial class MainWindow : FluentWindow
         }
     }
 
+    /// <summary>
+    /// Starts a browser download right away, with no dialog and no prompt.
+    ///
+    /// This is the "the user clicked a download button" path: the browser cancelled its own copy, so
+    /// stopping to ask a second time would just be in the way. Media URLs still get a yt-dlp probe so
+    /// an .m3u8 becomes a proper video download instead of a playlist file, but the answer never
+    /// waits on the user.
+    /// </summary>
+    public void ShowPromptFromBrowser(string url, string? referer, string? cookie, string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowPromptFromBrowser(url, referer, cookie, userAgent)));
+            return;
+        }
+
+        _ = StartBrowserDownloadAsync(url, referer, cookie, userAgent);
+    }
+
+    private async Task StartBrowserDownloadAsync(string url, string? referer, string? cookie, string? userAgent)
+    {
+        try
+        {
+            UrlKind kind = UrlClassifier.Classify(url);
+            MediaInfo? info = null;
+
+            if (kind is UrlKind.MediaPage or UrlKind.MediaStream)
+            {
+                using var probeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                try
+                {
+                    info = await _coordinator.YtDlp.ProbeAsync(
+                        url,
+                        new MediaNetworkOptions { Referer = referer, Cookie = cookie, UserAgent = userAgent },
+                        probeTimeout.Token);
+                }
+                catch (Exception)
+                {
+                    // No probe answer means "treat it as a file"; the HTTP engine still handles a
+                    // direct .mp4/.mkv and many stream URLs fail closed anyway.
+                    info = null;
+                }
+            }
+
+            var result = new AddDownloadResult(
+                info is not null,
+                info?.SourceUrl ?? url,
+                _coordinator.DefaultDirectory,
+                _coordinator.DefaultSegments,
+                StartNow: true,
+                info,
+                MaxHeight: null,
+                AudioOnly: false,
+                AudioFormat: "mp3")
+            {
+                Referer = referer,
+                Cookie = cookie,
+                UserAgent = userAgent
+            };
+
+            await _coordinator.AddAsync(result);
+            _view.Refresh();
+            _ = ActivateFromIpcAsync();
+            _tray.ShowBalloon("Download started", info?.Title ?? BrowserFileName(url));
+        }
+        catch (Exception ex)
+        {
+            _tray.ShowBalloon("Could not start the download", ex.Message);
+        }
+    }
+
+    private static string BrowserFileName(string url)
+    {
+        try
+        {
+            string name = Uri.UnescapeDataString(Path.GetFileName(new Uri(url).AbsolutePath));
+            return string.IsNullOrWhiteSpace(name) ? new Uri(url).Host : name;
+        }
+        catch (Exception)
+        {
+            return url;
+        }
+    }
+
     private async Task ShowAddDialogCoreAsync(string? initialUrl)
     {
         var dialog = new AddDownloadWindow(_coordinator.YtDlp, _coordinator.DefaultDirectory,
@@ -219,12 +306,23 @@ public partial class MainWindow : FluentWindow
         Dispatcher.BeginInvoke(() =>
         {
             _view.Refresh();
+            if (item.Status == DownloadStatus.Completed)
+            {
+                AppLog.Info($"Completed {Safe(item.FileName)} ({item.TotalBytes} bytes)");
+            }
+            else
+            {
+                AppLog.Warn($"Failed {Safe(item.FileName)}: {item.ErrorMessage} ({AppLog.SafeUrl(item.Url)})");
+            }
+
             if (!_coordinator.NotifyOnComplete || (IsVisible && IsActive)) return;
 
             if (item.Status == DownloadStatus.Completed) _tray.ShowBalloon("Download complete", item.FileName);
             else _tray.ShowBalloon("Download failed", $"{item.FileName}: {item.ErrorMessage}");
         });
     }
+
+    private static string Safe(string? value) => string.IsNullOrWhiteSpace(value) ? "(unnamed)" : value;
 
     private void UpdateStatus()
     {

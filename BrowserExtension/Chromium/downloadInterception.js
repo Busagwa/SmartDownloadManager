@@ -87,7 +87,9 @@ async function handleCreated(download) {
     }
 
     try {
-        await sendNativeMessage("Prompt", {
+        // "Download", not "Prompt": the user clicked a download button, so the file goes straight
+        // into the queue instead of bouncing back as a floating window asking again.
+        await sendNativeMessage("Download", {
             url: normalized.url,
             referer: normalized.referrer || normalized.url,
             userAgent: navigator.userAgent

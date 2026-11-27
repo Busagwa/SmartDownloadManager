@@ -50,7 +50,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
     if (info.menuItemId === "novadm-download-link") {
         const url = info.linkUrl || info.srcUrl;
-        if (url) await promptFor(url, info.pageUrl || tab?.url || url);
+        if (url) await downloadFor(url, info.pageUrl || tab?.url || url);
         return;
     }
 
@@ -72,6 +72,22 @@ async function promptFor(url, referer) {
 
     try {
         const response = await sendNativeMessage("Prompt", {
+            url,
+            referer: referer || url,
+            userAgent: navigator.userAgent
+        });
+        return { success: Boolean(response && response.success), error: response?.errorCode ?? null };
+    } catch (error) {
+        return { success: false, error: String(error && error.message ? error.message : error) };
+    }
+}
+
+/** Start a download immediately, with no prompt. Used for explicit picks and button clicks. */
+async function downloadFor(url, referer) {
+    if (!url) return { success: false, error: "nothing to send" };
+
+    try {
+        const response = await sendNativeMessage("Download", {
             url,
             referer: referer || url,
             userAgent: navigator.userAgent
@@ -109,7 +125,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (message?.type === "sendDetected") {
         const url = typeof message.url === "string" ? message.url : "";
-        promptFor(url, message.pageUrl || url).then((result) => sendResponse(result));
+        downloadFor(url, message.pageUrl || url).then((result) => sendResponse(result));
         return true;
     }
 
@@ -131,7 +147,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return false;
         }
 
-        promptFor(download.url, download.referrer || download.url)
+        downloadFor(download.url, download.referrer || download.url)
             .then((result) => sendResponse(result));
         return true;
     }
