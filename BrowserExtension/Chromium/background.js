@@ -1,7 +1,16 @@
 import { connectNative, sendNativeMessage } from "./nativeMessaging.js";
-import { getPendingDownloads, ignoreDownload, registerDownloadObservation, takeDownload } from "./downloadInterception.js";
+import {
+    getPendingDownloads,
+    ignoreDownload,
+    loadSettings,
+    registerDownloadObservation,
+    setTakeover,
+    takeDownload
+} from "./downloadInterception.js";
+import { bestFor, getDetected, registerSniffer } from "./sniffer.js";
 
-registerDownloadObservation();
+registerSniffer();
+void registerDownloadObservation();
 
 chrome.runtime.onInstalled.addListener(() => {
     // Recreating the menu on update throws "Cannot create item with duplicate id" unless the old
@@ -13,17 +22,43 @@ chrome.runtime.onInstalled.addListener(() => {
             contexts: ["page"]
         });
 
+        chrome.contextMenus.create({
+            id: "novadm-download-link",
+            title: "Download with NovaDM",
+            contexts: ["link", "video", "audio"]
+        });
+
+        chrome.contextMenus.create({
+            id: "novadm-download-detected",
+            title: "Download the video on this page with NovaDM",
+            contexts: ["page", "video", "audio"]
+        });
+
         connectNative();
     });
 });
 
-chrome.contextMenus.onClicked.addListener(async (info) => {
-    if (info.menuItemId !== "novadm-open") return;
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId === "novadm-open") {
+        try {
+            await sendNativeMessage("Hello");
+        } catch {
+            // The popup reports connectivity; a context-menu click has nowhere to show an error.
+        }
+        return;
+    }
 
-    try {
-        await sendNativeMessage("Hello");
-    } catch {
-        // The popup reports connectivity; a context-menu click has nowhere to show an error.
+    if (info.menuItemId === "novadm-download-link") {
+        const url = info.linkUrl || info.srcUrl;
+        if (url) await promptFor(url, info.pageUrl || tab?.url || url);
+        return;
+    }
+
+    if (info.menuItemId === "novadm-download-detected") {
+        const target = typeof tab?.id === "number" ? bestFor(tab.id) : null;
+        const pageUrl = info.pageUrl || tab?.url || "";
+        // Fall back to the page URL: sites yt-dlp understands (YouTube and friends) resolve from it.
+        await promptFor(target?.url || pageUrl, pageUrl);
     }
 });
 
@@ -31,22 +66,51 @@ chrome.runtime.onStartup.addListener(() => {
     connectNative();
 });
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type === "novadm-prompt") {
-        // Sent by the in-page overlay. The host forwards it to NovaDM, which shows its floating
-        // prompt and answers immediately, so this resolves in milliseconds.
-        const url = typeof message.url === "string" ? message.url : "";
-        const referer = typeof message.referer === "string" ? message.referer : url;
+/** Ask NovaDM to show its floating prompt for a URL. Never throws. */
+async function promptFor(url, referer) {
+    if (!url) return { success: false, error: "nothing to send" };
 
-        sendNativeMessage("Prompt", {
+    try {
+        const response = await sendNativeMessage("Prompt", {
             url,
-            referer,
+            referer: referer || url,
             userAgent: navigator.userAgent
-        })
-            .then((response) => sendResponse({ success: response.success, error: response.errorCode || null }))
-            .catch((error) => sendResponse({ success: false, error: String(error && error.message ? error.message : error) }));
+        });
+        return { success: Boolean(response && response.success), error: response?.errorCode ?? null };
+    } catch (error) {
+        return { success: false, error: String(error && error.message ? error.message : error) };
+    }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    const tabId = sender?.tab?.id;
+
+    if (message?.type === "novadm-capture") {
+        // Sent by the in-page overlay when the user clicks the button.
+        //
+        // Only a manifest (HLS/DASH) is used automatically: those are what streaming sites serve and
+        // what yt-dlp needs. A bare .mp4 is NOT used automatically, because ad frames on these sites
+        // serve .mp4s too - the popup lists every candidate so the user can pick the real one, and
+        // pages yt-dlp understands (YouTube and friends) resolve from their URL anyway.
+        const pageUrl = typeof message.pageUrl === "string" ? message.pageUrl : "";
+        const target = typeof tabId === "number" ? bestFor(tabId) : null;
+        const chosen = target && target.kind === "stream" ? target : null;
+
+        promptFor(chosen?.url || pageUrl, pageUrl)
+            .then((result) => sendResponse({ ...result, kind: chosen ? "stream" : "page" }));
 
         return true; // keep the channel open for the async response
+    }
+
+    if (message?.type === "detected") {
+        sendResponse(typeof tabId === "number" ? getDetected(tabId) : []);
+        return false;
+    }
+
+    if (message?.type === "sendDetected") {
+        const url = typeof message.url === "string" ? message.url : "";
+        promptFor(url, message.pageUrl || url).then((result) => sendResponse(result));
+        return true;
     }
 
     if (message?.type === "pendingDownloads") {
@@ -67,9 +131,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return false;
         }
 
-        sendNativeMessage("AddUrl", { url: download.url, startImmediately: true })
-            .then((response) => sendResponse({ success: response.success }))
-            .catch(() => sendResponse({ success: false }));
+        promptFor(download.url, download.referrer || download.url)
+            .then((result) => sendResponse(result));
+        return true;
+    }
+
+    if (message?.type === "getSettings") {
+        void loadSettings().then((takeover) => sendResponse({ takeover }));
+        return true;
+    }
+
+    if (message?.type === "setTakeover") {
+        void setTakeover(message.enabled).then((takeover) => sendResponse({ takeover }));
         return true;
     }
 

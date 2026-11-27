@@ -12,8 +12,22 @@
     <p id="status">Checking native host...</p>
     <button id="hello" type="button">Hello</button>
     <button id="health" type="button">Check health</button>
+
     <section>
-      <h2>Browser downloads</h2>
+      <h2>Video on this page</h2>
+      <div id="detected">Nothing detected yet. Start the video, then reopen this popup.</div>
+    </section>
+
+    <section>
+      <label class="toggle">
+        <input id="takeover" type="checkbox">
+        <span>Take over browser downloads</span>
+      </label>
+      <p class="hint">When on, a download you start in the browser goes to NovaDM instead. If NovaDM is not running, the browser keeps it.</p>
+    </section>
+
+    <section>
+      <h2>Not taken over</h2>
       <div id="downloads">No pending downloads.</div>
     </section>
   </main>

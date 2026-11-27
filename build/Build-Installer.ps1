@@ -39,11 +39,59 @@ param(
     [string] $DotnetPath,
     [string] $IsccPath,
     [switch] $Slim,
-    [switch] $SkipPublish
+    [switch] $SkipPublish,
+    # Signing. Windows shows "Unknown publisher" and SmartScreen blocks an unsigned installer; a
+    # code-signing certificate is the only real fix. Supply either a .pfx file or the thumbprint of a
+    # certificate already in the store, and every executable plus the setup itself gets signed.
+    [string] $PfxPath,
+    [string] $PfxPassword,
+    [string] $CertificateThumbprint,
+    [string] $TimestampUrl = 'http://timestamp.digicert.com'
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+function Get-SigningCertificate {
+    param([string] $Pfx, [string] $Password, [string] $Thumbprint)
+
+    if (-not [string]::IsNullOrWhiteSpace($Pfx)) {
+        if (-not (Test-Path $Pfx)) { throw "The certificate file was not found: $Pfx" }
+        $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::Exportable -bor
+                 [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::PersistKeySet
+        return New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($Pfx, $Password, $flags)
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($Thumbprint)) {
+        $normalized = $Thumbprint -replace '\s', ''
+        foreach ($store in @('Cert:\CurrentUser\My', 'Cert:\LocalMachine\My')) {
+            $certificate = Get-ChildItem $store -ErrorAction SilentlyContinue |
+                           Where-Object { $_.Thumbprint -eq $normalized } |
+                           Select-Object -First 1
+            if ($certificate) { return $certificate }
+        }
+        throw "No certificate with thumbprint $Thumbprint was found in CurrentUser\My or LocalMachine\My."
+    }
+
+    return $null
+}
+
+function Set-CodeSignature {
+    param([string] $Path, $Certificate)
+
+    if (-not $Certificate) { return }
+    if (-not (Test-Path $Path)) { return }
+
+    $result = Set-AuthenticodeSignature -FilePath $Path -Certificate $Certificate `
+        -TimestampServer $TimestampUrl -HashAlgorithm SHA256
+    $name = Split-Path $Path -Leaf
+    Write-Host ("  signed {0,-32} {1}" -f $name, $result.Status)
+    if ($result.Status -ne 'Valid' -and $result.Status -ne 'UnknownError') {
+        throw "Signing $name failed: $($result.StatusMessage)"
+    }
+}
+
+$signingCertificate = Get-SigningCertificate -Pfx $PfxPath -Password $PfxPassword -Thumbprint $CertificateThumbprint
 
 function Resolve-Iscc {
     param([string] $Explicit)
@@ -186,6 +234,15 @@ if (-not $Slim) {
 foreach ($item in $required) {
     if (-not (Test-Path $item)) { throw "Required payload file is missing: $item" }
 }
+
+# Sign what the user actually runs. The native host matters as much as the app: SmartScreen also
+# inspects the process a browser launches.
+if ($signingCertificate -and -not $SkipPublish) {
+    Write-Host ''
+    Write-Host 'Signing the payload...' -ForegroundColor Yellow
+    Set-CodeSignature -Path (Join-Path $appPayload 'NovaDM.exe') -Certificate $signingCertificate
+    Set-CodeSignature -Path (Join-Path $hostPayload 'NovaDM.NativeHost.exe') -Certificate $signingCertificate
+}
 if ($Slim) {
     foreach ($unwanted in @((Join-Path $appPayload 'Tools\yt-dlp.exe'), (Join-Path $appPayload 'Tools\ffmpeg.exe'))) {
         if (Test-Path $unwanted) { throw "The slim payload must not contain $unwanted" }
@@ -202,13 +259,21 @@ $isccArgs = @($issPath)
 if ($Slim) { $isccArgs = @('/DSlimBuild=1') + $isccArgs }
 & $iscc @isccArgs
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
-
 $artifact = Get-ChildItem (Join-Path $buildDirectory 'dist') -Filter 'NovaDM-Setup-*.exe' |
             Where-Object { if ($Slim) { $_.Name -like '*-slim.exe' } else { $_.Name -notlike '*-slim.exe' } } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
 
 if (-not $artifact) { throw 'The installer was not produced.' }
+
+# Sign the setup itself. Inno's own SignTool directive needs signtool.exe from the Windows SDK,
+# which is not always installed; Set-AuthenticodeSignature signs the finished file just as well.
+if ($signingCertificate) {
+    Write-Host ''
+    Set-CodeSignature -Path $artifact.FullName -Certificate $signingCertificate
+    $signature = Get-AuthenticodeSignature $artifact.FullName
+    Write-Host ("  setup signature: {0}  ({1})" -f $signature.Status, $signature.SignerCertificate.Subject)
+}
 
 $hash = (Get-FileHash $artifact.FullName -Algorithm SHA256).Hash
 

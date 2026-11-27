@@ -8,55 +8,65 @@
 
 ## 0. CURRENT STATE - read this first
 
-**Last session end:** 2026-11-27, version **0.5.2**.
+**Last session end:** 2026-11-27, version **0.6.0** (extension 0.3.0).
 
 | | |
 |---|---|
-| Shareable artifacts | `build\dist\NovaDM-Setup-0.5.2.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
-| Installed on this machine | 0.5.2 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
-| App/browser round trip | **Working in Chromium, Opera and Firefox** - in-page "Download with NovaDM" button → app floating prompt |
-| In-app help | Toolbar **"Browser extension"** button (puzzle icon) opens a window with the load steps, the folder path, Copy path, open-folder buttons, and live host registration status |
+| Shareable artifacts | `build\dist\NovaDM-Setup-0.6.0.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
+| Installed on this machine | 0.6.0 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
+| App/browser round trip | **Working in Chromium, Opera and Firefox** - in-page button → app floating prompt |
+| Download capture | **Working**: a download started in the browser is cancelled and offered by NovaDM; HLS/DASH streams on any site are detected |
+| In-app help | Toolbar **"Browser extension"** button: load steps, resolved folder path, Copy path, open-folder buttons, live registration status |
 
 **Build and install rule (the user relies on this to see what changed)**
 
 Every change is delivered as a **clean install of a bumped version**: stop the app, uninstall the previous
 version, delete any leftovers, install the new `NovaDM-Setup-<version>.exe`, then run `--verify` and the
-browser tests. The version number is bumped for every delivered build so the Windows app list and the
-`NovaDM.exe` file version prove which build is running (`0.5.2.0` today).
+browser tests. The version is bumped for every delivered build so the Windows app list and the
+`NovaDM.exe` file version prove which build is running (`0.6.0.0` today).
+
+**The extension is a separate version (0.3.0) and Chrome does not hot-reload it.** After installing a new
+build, the already-loaded unpacked extension keeps running the OLD code until the browser restarts or the
+card is reloaded in `chrome://extensions`. This cost a confusing round: 0.2.0 only observed downloads, so
+"takeover does not work" was really "the old extension is still loaded".
 
 **What works end to end**
 
 - Segmented HTTP download with resume, adaptive segment scaling, speed limit, queue, SQLite history.
 - Media download through `yt-dlp` + FFmpeg (quality picker, audio-only, merge), including YouTube, X, Instagram, Facebook, TikTok, Vimeo, Reddit via a pasted or copied link.
 - Clipboard detection with the floating prompt.
-- Browser integration: native host registration (`--register` / `--status` / `--verify`), an in-page download button over videos on the eight supported sites, and an in-app window that explains and performs the one-time extension load.
-- A failed analyze now reports the real reason (exit code + last yt-dlp line) and writes the full output to `%LOCALAPPDATA%\NovaDM\logs\media-tools.log`.
+- **Generic capture** on any site: `webRequest` observation collects `.m3u8`/`.mpd`/`.mp4` per tab; `downloads.onCreated` takes a browser download over (asks NovaDM first, and leaves the browser download alone when the app is not running).
+- A failed analyze reports the real reason (exit code + last yt-dlp line) and writes the full output to `%LOCALAPPDATA%\NovaDM\logs\media-tools.log`.
+- Optional code signing in the build (`-PfxPath` / `-CertificateThumbprint`), using `Set-AuthenticodeSignature` so no Windows SDK is required.
 
 **Verified on the machine (not just "it compiles")**
 
 | Area | Evidence |
 |---|---|
-| Native host registration | `--verify` = 17 passed, 0 failed; manifests and HKCU keys read back and re-validated; `--status --json` shows chrome/edge/firefox Registered |
+| Native host registration | `--verify` = 17 passed, 0 failed; `--status --json` shows chrome/edge/firefox Registered |
 | Chromium | Chrome for Testing 158: real pointer move showed the button, click returned `Sent to NovaDM` |
 | Opera 140 | same extension, same result |
-| Firefox 161 | temporary add-on via geckodriver + Marionette: button shown, click returned `Sent to NovaDM` |
-| In-app extension window | driven by UI Automation: toolbar button opens it, path resolves to the installed folder, status shows all three browsers Registered, Close works |
-| Installer | clean uninstall then install of each version, no leftovers, `--verify` 17/17 afterwards |
+| Firefox 161 | temporary add-on via geckodriver + Marionette: button shown, click returned `Sent to NovaDM` (after the XPI packaging fix) |
+| **Download takeover** | started a 10 MB download in Chrome: browser saved **0 files**, NovaDM's prompt showed `Download this file - 10Mb.dat - proof.ovh.net` |
+| **Media detection** | on todaytvseries1.com the sniffer recorded the page's media and the badge showed `1` |
+| In-app extension window | driven by UI Automation: opens, resolves the installed folder, shows all three browsers Registered, closes |
+| Installer | clean uninstall then install of every version, no leftovers, `--verify` 17/17 afterwards |
 | IPC robustness | with a stalled client connected, `Health` still answers in 124 ms |
 
-**The four things most likely to bite the next person**
+**The five things most likely to bite the next person**
 
-1. **Do not run NovaDM elevated while testing the browser.** A pipe created by a high-integrity process rejects the medium-integrity browser host (`UnauthorizedAccessException` → the button reports `request_failed`). Start it from the Start menu, not an admin shell.
-2. **The extension must be loaded from the installed folder** (`{app}\BrowserExtension\Chromium`). A copy anywhere else has no `key`, gets a different extension ID, and the host refuses it with "Specified native messaging host not found".
-3. **Chrome 137+ and Edge block `--load-extension`.** Only Chrome for Testing (or a manual "Load unpacked") can load it. This is why browser tests use CfT.
-4. **Never build an XPI with `ZipFile.CreateFromDirectory`** - on .NET Framework it writes `content\overlay.js` with a backslash, Firefox cannot resolve the content script, and the add-on looks installed but does nothing. `build\verify\prepare-test-extension.ps1` writes forward-slash entries for this reason.
+1. **Do not run NovaDM elevated while testing the browser.** A high-integrity pipe rejects the browser host (`UnauthorizedAccessException` → the button reports `request_failed`).
+2. **The extension must be loaded from the installed folder** (`{app}\BrowserExtension\Chromium`). A copy elsewhere has no `key`, gets a different extension ID, and the host refuses it.
+3. **Chrome 137+ and Edge block `--load-extension`**; only Chrome for Testing or a manual "Load unpacked" works.
+4. **Never build an XPI with `ZipFile.CreateFromDirectory`** - it writes `content\overlay.js` with a backslash and Firefox silently never runs the content script.
+5. **An MV3 listener must be attached synchronously during start-up.** One attached after an `await` never sees the event; that is why takeover initially did nothing.
 
 **Open work, in priority order**
 
-1. **Browser download takeover** - the browser's own download is not cancelled, so an intercepted download is fetched twice (`downloads.onDeterminingFilename` + `cancel`).
-2. **Network sniffing fallback** for embedded players that expose no `<video>` (`chrome.webRequest`, observational only in MV3).
-3. **Probe payload size** - `-J` returns every caption track; a YouTube video measured ~30 MB here, which is slow on a weak connection and can trip the 45 s dialog timeout. A targeted `--print` would cut it.
-4. Remaining IPC/UX items: D2 (exit/logout crash chain), D3 (AddUrl still opens a modal dialog and always times out for the extension), and the `desktop_timeout` button label should say "NovaDM is not running".
+1. **Ad-heavy pages pollute detection.** todaytvseries1.com opened an ad tab and the only capture was the ad's intro `.mp4`. The overlay therefore only auto-sends manifests (`.m3u8`/`.mpd`); everything else goes through the popup list, which is honest but needs a better ranking (size, duration, whether a `<video>` consumed it).
+2. **DRM and obfuscated players** cannot be captured at all; detect that case and say so instead of showing nothing.
+3. **Probe payload size** - `-J` returns every caption track (~30 MB measured), slow on a weak link and a risk for the 45 s dialog timeout.
+4. Remaining IPC/UX items: D2 (exit/logout crash chain), D3 (`AddUrl` still opens a modal dialog and always times out for the extension), and the `desktop_timeout` label should say "NovaDM is not running".
 5. IDM parity features: scheduler/queues/priorities, per-host and per-download limits, proxy and HTTP auth, playlists, checksums, FTP.
 
 
@@ -674,10 +684,11 @@ Open items only. Everything under "Fixed in Phase 4C" further down was a real de
 **Browser integration**
 
 1. **The probe downloads a very large JSON.** `-J` includes every caption track: a YouTube video measured about 30 MB here. On a weak connection that is slow and can trip the Add dialog's 45 s timeout. A targeted `--print` of only the fields `ParseInfo` needs would fix it. (The generic "yt-dlp could not read this link." message that hid failures is gone - see the fixed list.)
-2. **No download takeover.** A download the browser starts is observed but never cancelled, so approving it produces two copies. Needs `downloads.onDeterminingFilename` (or `onCreated` + `cancel`).
-3. **No network sniffing.** The overlay matches `<video>` elements only. Embedded players with no `<video>` in the DOM need observational `chrome.webRequest` for `.m3u8`/`.mpd`/`.mp4`.
-4. **A stale extension copy silently breaks the host.** Without the manifest `key` the extension gets a path-derived id and Chrome reports "Specified native messaging host not found". Documented in the read-me; it is the single most common support question.
-5. **Firefox and Opera are registered unconditionally** even when the browser is not installed. Harmless, but `--status` shows `Registered` for a browser the user does not have.
+2. **Ads pollute media detection.** These sites open ad tabs/frames whose `.mp4` is sniffed like any other. The overlay only auto-sends `.m3u8`/`.mpd` for that reason; the popup lists everything and the ranking needs work (duration, whether a `<video>` consumed the URL, size).
+3. **DRM and fully obfuscated players cannot be captured.** Nothing to sniff and no extractor. The UI currently shows an empty list instead of saying "this site is protected".
+4. **Chrome does not hot-reload an unpacked extension.** After installing a new build the browser keeps running the previous extension until it restarts or the card is reloaded. Write the extension version into the popup so this is visible.
+5. **A stale extension copy silently breaks the host.** Without the manifest `key` the extension gets a path-derived id and Chrome reports "Specified native messaging host not found". Documented in the read-me; it is the single most common support question.
+6. **Firefox and Opera are registered unconditionally** even when the browser is not installed. Harmless, but `--status` shows `Registered` for a browser the user does not have.
 
 **IPC / shell**
 
@@ -724,10 +735,11 @@ Open items only. Everything under "Fixed in Phase 4C" further down was a real de
 
 ## 7. Next steps (in order)
 
-1. **Download takeover.** Use `downloads.onDeterminingFilename` (Chromium) or `onCreated` + `cancel()` so an approved browser download is not fetched twice. This is the single biggest behavioural gap against IDM, and the most likely thing the next tester notices.
-2. **Network sniffing fallback.** Observational `chrome.webRequest` for `.m3u8`, `.mpd` and media content types, behind a per-site allowlist, so embedded players with no `<video>` still work (HLS players, some news sites, Twitch-style pages).
-3. **Shrink the probe JSON.** Replace `-J` with `--print` of just the fields `ParseInfo` reads. Measured 30 MB for one YouTube video today; that is the main remaining cause of a slow or timed-out analyze on a poor connection.
-4. **D3: get the modal dialog out of the IPC path.** The overlay already avoids it with `Prompt`; introduce a request broker so `AddUrl` can reply "accepted" immediately and the UI drains a queue. Until then the extension's "Send to NovaDM" button always times out.
+1. **Rank detected media better.** Takeover and sniffing both work, but on ad-heavy sites the first `.mp4` sniffed is an advertisement. Rank by whether a `<video>` element actually consumed the URL, then by duration/size, and show the site's own title next to each candidate.
+2. **Say "protected" when nothing is captured.** A DRM or obfuscated player yields an empty list; the popup should distinguish "nothing yet, start the video" from "this page cannot be captured".
+3. **Shrink the probe JSON.** Replace `-J` with `--print` of just the fields `ParseInfo` reads. Measured 30 MB for one YouTube video; that is the main remaining cause of a slow or timed-out analyze on a poor connection.
+4. **Buy and wire a code-signing certificate** (see section 12). The signing pipeline is implemented and smoke-tested; what is missing is the certificate itself, which is a purchase and identity-verification step no build can substitute for.
+5. **D3: get the modal dialog out of the IPC path.** The overlay already avoids it with `Prompt`; introduce a request broker so `AddUrl` can reply "accepted" immediately and the UI drains a queue. Until then the extension's "Send to NovaDM" button always times out.
 5. **D2: guard the exit path.** Wrap `MainWindow.ExitAsync` and `App.OnSessionEnding` so a failed shutdown step can never skip `Application.Shutdown()`, and release the instance mutex on its owning thread.
 6. **Diagnostics polish.** Replace the `desktop_timeout` button label with "NovaDM is not running", and add a shortcut from the Browser extension window to the two log files.
 7. **IDM feature set**, roughly in value order: scheduler and queues with priorities, per-download and per-host connection limits, proxy and HTTP authentication, playlists, per-category folders, checksum verification, FTP.
@@ -891,3 +903,45 @@ resource names are resolved at load time, so a typo only fails at runtime.
 The fixture is served on `http://localhost`, which the product manifest does not match, so the test uses a
 copy of the extension whose manifest adds that one match (the `key` is kept, so the extension id and the
 registered origin still line up).
+
+---
+
+## 12. Publisher name, code signing and SmartScreen
+
+**Why Windows says "Unknown publisher".** The setup executable has no Authenticode signature, so Windows
+has no publisher to name. SmartScreen is separate: it is a reputation service that blocks files it has
+never seen from publishers it does not recognise. Renaming the file, zipping it, or building it "as admin"
+changes nothing.
+
+**A self-signed certificate does not help.** It removes "unknown publisher" only on machines that trust that
+root; everyone else sees an even scarier warning. It is useful for testing the pipeline and nothing else.
+
+**What actually works, cheapest first**
+
+| Option | Rough cost | Publisher name | SmartScreen |
+|---|---|---|---|
+| **Azure Trusted Signing** | ~$10/month + one-time identity validation | Yes, your verified legal name | Trusted immediately once the certificate is issued |
+| **OV code-signing certificate** | ~$200-400/year (now usually HSM/token based) | Yes | Reputation builds as downloads accumulate; warnings fade over weeks |
+| **EV code-signing certificate** | ~$300-600/year | Yes | Immediate trust (on Microsoft's EV list) |
+| **Microsoft Store (MSIX)** | $19 one-time individual account | Store-signed as the publisher | No SmartScreen warning for Store installs; requires certification and an MSIX packaging change |
+
+For a project at this stage, **Azure Trusted Signing** is the pragmatic choice: it is the cheapest path to a
+real publisher name, works from CI, and needs no USB token.
+
+**Signing is already wired into the build**
+
+```
+powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1 -PfxPath .\novadm-codesign.pfx -PfxPassword 'secret'
+powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1 -CertificateThumbprint <thumbprint>
+```
+
+`Build-Installer.ps1` signs `NovaDM.exe`, `NovaDM.NativeHost.exe` and the finished setup with
+`Set-AuthenticodeSignature` (SHA-256, timestamped), so **no Windows SDK or signtool is required** - neither is
+installed on this machine. The script prints the resulting signature status and fails if signing fails.
+
+**Until a certificate exists**
+
+- Friends: right-click the setup exe -> Properties -> **Unblock**, then SmartScreen *More info* -> *Run anyway*.
+- Publish the **SHA-256** next to the download so they can confirm the file (`Get-FileHash`).
+- The uninstaller inside the setup is not signed even when the setup is (Inno signs it only through its own
+  `SignTool` directive); that is cosmetic and can be closed later with the Windows SDK installed.

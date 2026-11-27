@@ -73,6 +73,16 @@ STEP 5 - TRY IT
 4. Click it. NovaDM shows its own small window with the video title.
    Click "Download" there and the download starts.
 
+Works on other sites too, not only YouTube. On a movie or streaming site:
+* Start the video, then hover it and click the blue button. When the page
+  serves a stream (.m3u8 / .mpd), that stream is sent to NovaDM.
+* If the page hides the video inside a player with no visible video element,
+  click the NovaDM toolbar icon: it lists what it detected on that page and
+  lets you send any of them.
+* Any download you START in the browser is taken over automatically: the
+  browser copy is cancelled and NovaDM's floating window offers it instead.
+  If NovaDM is not running, the browser keeps its own download - nothing is
+  lost. You can turn this off in the NovaDM toolbar popup.
 Also try: copy any download link anywhere in Windows - NovaDM notices it and
 offers it in the same small window.
 
@@ -122,10 +132,10 @@ need FFmpeg, and site support (YouTube, X, TikTok...) needs yt-dlp.
 
 WHAT IS NOT DONE YET
 --------------------
-* Firefox support is implemented but its in-page button does not appear yet.
-* A browser download you intercept is not cancelled, so the browser still keeps
-  its own copy. Use "Download with NovaDM" instead of the browser's downloader.
+* Some sites hide video behind DRM or a player that cannot be read. If the
+  toolbar popup shows nothing for a page, the site is one of those.
 * No scheduler, proxy, authentication, playlist or checksum support yet.
-
+* This build is unsigned, so Windows shows "Unknown publisher" and SmartScreen
+  may warn until it has seen the file a few times.
 This build is for testing, not daily use. Do not install it on a work machine
 you depend on.

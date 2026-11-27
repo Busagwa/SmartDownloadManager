@@ -132,7 +132,10 @@
 
         let pending;
         try {
-            pending = api().runtime.sendMessage({ type: "novadm-prompt", url: location.href });
+            // The background decides what to send: a media URL the page actually requested when it
+            // sniffed one (movie/streaming sites), otherwise this page's URL (YouTube and friends,
+            // which yt-dlp resolves itself).
+            pending = api().runtime.sendMessage({ type: "novadm-capture", pageUrl: location.href });
         } catch (error) {
             done("NovaDM is not running");
             return;
@@ -145,8 +148,11 @@
 
         pending
             .then((response) => {
-                if (response && response.success) done("Sent to NovaDM");
-                else done("NovaDM: " + ((response && response.error) || "did not answer"));
+                if (response && response.success) {
+                    done(response.kind === "stream" ? "Sent the video stream" : "Sent to NovaDM");
+                } else {
+                    done("NovaDM: " + ((response && response.error) || "did not answer"));
+                }
             })
             .catch(() => done("NovaDM is not running"));
     }

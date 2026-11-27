@@ -1,39 +1,28 @@
 {
   "manifest_version": 3,
   "name": "NovaDM Browser Integration",
-  "version": "0.2.0",
-  "description": "Send media to NovaDM: a floating download button over videos, plus download observation.",
+  "version": "0.3.0",
+  "description": "Send media to NovaDM: a floating download button over videos, media detection on any site, and download takeover.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxu+q7mCXsUTamYx3Iyklyj0NeBLy1/UzPdrCYneMCwSv0NV5lQtgMhNPnQPekh2RG4CNcppGSNUJcR/aryYS8twCpmMvUcQasYola+FDTXidxGF9tMveWDlUO3RoVWEpqbsnt/hZMpY+an7miIFI0IntL/rSwyUke5opqNnx0Zr/O6GJW7jrRivSjHdFx24nugeDn8zdCgzBTTolIRZgNkoKn2Jnq1bGIWgsWccRy7AQxL2w5t0n7qvpd4B3Lkghy/BKKW31HfBGhbyq0biO6bydLCdPFJmEPqg75HRXngfCCNXvQmN0lzidzsau98HpsvCqzP1+tua7QeC2GqhIiwIDAQAB",
   "permissions": [
     "nativeMessaging",
     "contextMenus",
-    "downloads"
+    "downloads",
+    "webRequest",
+    "storage"
   ],
   "host_permissions": [
-    "https://*.youtube.com/*",
-    "https://*.x.com/*",
-    "https://*.twitter.com/*",
-    "https://*.instagram.com/*",
-    "https://*.facebook.com/*",
-    "https://*.tiktok.com/*",
-    "https://*.vimeo.com/*",
-    "https://*.reddit.com/*"
+    "<all_urls>"
   ],
   "content_scripts": [
     {
       "matches": [
-        "https://*.youtube.com/*",
-        "https://*.x.com/*",
-        "https://*.twitter.com/*",
-        "https://*.instagram.com/*",
-        "https://*.facebook.com/*",
-        "https://*.tiktok.com/*",
-        "https://*.vimeo.com/*",
-        "https://*.reddit.com/*"
+        "<all_urls>"
       ],
       "js": ["content/overlay.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true,
+      "match_about_blank": false
     }
   ],
   "background": {
