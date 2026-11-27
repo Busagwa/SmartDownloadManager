@@ -21,7 +21,7 @@
 ;   * One AppId for both variants: installing one over the other upgrades instead of duplicating.
 
 #define AppName        "NovaDM"
-#define AppVersion     "0.7.1"
+#define AppVersion     "0.7.2"
 #define AppPublisher   "NovaDM"
 #define AppExeName     "NovaDM.exe"
 #define HostExeName    "NovaDM.NativeHost.exe"

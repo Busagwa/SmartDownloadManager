@@ -1,0 +1,62 @@
+# Publishing checklist
+
+Everything here is free except the Chrome Web Store's one-time developer fee.
+
+## 1. Build the packages
+
+```
+powershell -ExecutionPolicy Bypass -File build\Package-Extensions.ps1
+```
+
+Writes to `build/dist/extensions/`:
+
+| File | Goes to |
+|---|---|
+| `NovaDM-Chromium-<version>.zip` | Chrome Web Store **and** Microsoft Edge Add-ons |
+| `NovaDM-Firefox-<version>.zip` | addons.mozilla.org (AMO signs it) |
+
+The Chromium manifest keeps its `key`, so the extension id stays
+`aabmcjpnkjpibbpdfkagnojbjjhiklcc` — the id the installed native host already allows. That means a
+store-installed copy works without any change to the desktop app.
+
+## 2. Before submitting (30 minutes of tidying that saves a rejection)
+
+- [ ] **Change the Firefox id** from `novadm@example.com` to a real domain, then update
+      `BrowserIntegrationDefaults` and re-run `--register`. Reviewers dislike example.com ids, and
+      shipping a different id later breaks the host allow-list.
+- [ ] **Add a privacy policy URL.** Chrome and Edge both require one; a plain page on your site or a
+      GitHub `PRIVACY.md` permalink is enough. Text to reuse is in `chromium-edge-listing.md`.
+- [ ] **Screenshots at 1280×800.** Store pages with one real screenshot are approved faster than
+      pages with none.
+- [ ] **Say clearly that the desktop app is required**, in the first paragraph of the listing. This is
+      the single most common reason an extension like this is rejected as "not functional".
+- [ ] Version bump so the listing matches the package (`0.4.0` today).
+
+## 3. Submit
+
+| Store | Cost | Account | Notes |
+|---|---|---|---|
+| **Edge Add-ons** | Free | Partner Center | Fastest review; accepts the Chromium zip unchanged |
+| **Firefox AMO** | Free | Mozilla account | Signs the package; removes the temporary-add-on pain |
+| **Chrome Web Store** | One-time $5 | Google account | Slowest review; hardest about permissions |
+
+## 4. After publishing
+
+- The extension ID stays pinned by `key`, so **no desktop change is needed** for Chrome/Edge.
+- For Firefox, the add-on id must match `allowed_extensions` in the host manifest (see section 2).
+- Store installs update themselves — the "restart Chrome after every build" trap disappears for
+  users, but not for your own side-loaded development copy.
+- Keep the handoff document's section 0 in step: the app version and the extension version are
+  separate and both matter.
+
+## 5. The desktop app itself
+
+The extension listing does not make the installer trusted. For the `.exe`:
+
+- **Microsoft Store (MSIX)** — no registration fee any more, and Store-signed packages do not trigger
+  SmartScreen. Requires MSIX packaging work (full-trust MSIX, native-messaging path).
+- **SignPath Foundation / Certum open-source signing** — free, but reviewed and made for open-source
+  projects; publisher name appears as the foundation/project.
+- **Azure Trusted Signing** — about $10/month, the cheapest paid route to your own publisher name.
+- Until then: unsigned builds work, but every new friend sees "Unknown publisher" and must choose
+  "More info → Run anyway". Publish the SHA-256 next to the download so they can verify the file.

@@ -42,6 +42,13 @@
             <ui:ToggleSwitch x:Name="NotifyToggle" Content="Show a notification when a download finishes" Margin="0,10,0,0" />
             <ui:ToggleSwitch x:Name="MonitorToggle" Content="Watch the clipboard for download links" Margin="0,10,0,0" />
 
+            <TextBlock Text="Video tools" FontWeight="SemiBold" Margin="0,20,0,6" />
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="ToolsVersionText" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,12,0"
+                           Text="yt-dlp: checking..." />
+                <ui:Button Content="Update video tools" Click="UpdateTools_Click"
+                           ToolTip="Downloads the latest yt-dlp, verifies its published SHA-256, then replaces it" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
                 <ui:Button Content="Open logs folder" Margin="0,0,8,0" Click="OpenLogs_Click"
                            ToolTip="novadm.log and media-tools.log live here - attach them when reporting a problem" />

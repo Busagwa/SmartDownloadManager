@@ -1,3 +1,4 @@
+using NovaDM.Media;
 using NovaDM.Services;
 using System.Collections.Concurrent;
 using System.IO;
@@ -27,6 +28,7 @@ public partial class SettingsWindow : FluentWindow
         NotifyToggle.IsChecked = coordinator.NotifyOnComplete;
         MonitorToggle.IsChecked = coordinator.MonitorClipboard;
 
+        Loaded += async (_, _) => await RefreshToolsVersionAsync();
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -88,5 +90,19 @@ public partial class SettingsWindow : FluentWindow
 
         try { await _coordinator.SaveSettingsAsync(); } catch { /* settings still apply for this session */ }
         DialogResult = true;
+    }
+
+    private async Task RefreshToolsVersionAsync()
+    {
+        string? version = await MediaToolUpdater.GetLocalVersionAsync(CancellationToken.None);
+        ToolsVersionText.Text = version is null ? "yt-dlp: not found" : $"yt-dlp: {version}";
+    }
+
+    private async void UpdateTools_Click(object sender, RoutedEventArgs e)
+    {
+        ToolsVersionText.Text = "Checking for a newer yt-dlp...";
+        var progress = new Progress<string>(message => ToolsVersionText.Text = message);
+        MediaToolUpdater.ToolUpdateResult result = await new MediaToolUpdater().UpdateYtDlpAsync(progress);
+        ToolsVersionText.Text = result.Message;
     }
 }

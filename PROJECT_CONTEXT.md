@@ -8,22 +8,24 @@
 
 ## 0. CURRENT STATE - read this first
 
-**Last session end:** 2026-11-27, version **0.7.1** (extension 0.4.0).
+**Last session end:** 2026-11-27, version **0.7.2** (extension 0.4.0).
 
 | | |
 |---|---|
-| Shareable artifacts | `build\dist\NovaDM-Setup-0.7.1.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
-| Installed on this machine | 0.7.1 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
+| Shareable artifacts | `build\dist\NovaDM-Setup-0.7.2.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
+| Installed on this machine | 0.7.2 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
 | App/browser round trip | **Working in Chromium, Opera and Firefox** - in-page button → app floating prompt |
 | Download capture | **Working**: a download started in the browser is cancelled and queued in NovaDM **automatically** (no prompt); HLS/DASH streams on any site are detected |
 | In-app help | Toolbar **"Browser extension"** button: load steps, resolved folder path, Copy path, open-folder buttons, live registration status |
+| Store packages | `build\Package-Extensions.ps1` writes `build\dist\extensions\NovaDM-Chromium-<v>.zip` (MV3) and `NovaDM-Firefox-<v>.zip` (MV2); listing copy and screenshots are in `docs/store/` |
+| Tools updater | Settings -> **Update video tools**: fetches the latest yt-dlp, verifies the release's published SHA-256, replaces the binary in place. Verified: 2026.10.26 -> 2026.11.23 |
 
 **Build and install rule (the user relies on this to see what changed)**
 
 Every change is delivered as a **clean install of a bumped version**: stop the app, uninstall the previous
 version, delete any leftovers, install the new `NovaDM-Setup-<version>.exe`, then run `--verify` and the
 browser tests. The version is bumped for every delivered build so the Windows app list and the
-`NovaDM.exe` file version prove which build is running (`0.7.1.0` today).
+`NovaDM.exe` file version prove which build is running (`0.7.2.0` today).
 
 **The extension is a separate version (0.4.0) and Chrome does not hot-reload it.** After installing a new
 build, the already-loaded unpacked extension keeps running the OLD code until the browser restarts or the
@@ -964,3 +966,24 @@ without their query string (signed tokens live there), and logging can never thr
 This is local-only by design - nothing is uploaded. A tester sends `novadm.log` (plus `media-tools.log`
 when a video failed) and the cause is usually visible in one glance. Automatic upload would need a
 consent screen and an endpoint, which is a product decision rather than a logging one.
+---
+
+## 14. Publishing the extension (store-ready)
+
+`build\Package-Extensions.ps1` produces both store zips with forward-slash entries and
+`manifest.json` at the root (the same trap that broke the Firefox XPI). Listing copy, permission
+justifications, data-usage answers and the review notes live in `docs/store/`:
+
+| File | Purpose |
+|---|---|
+| `chromium-edge-listing.md` | Name, 132-character short description, full description, single-purpose statement, per-permission justifications, privacy answers |
+| `firefox-listing.md` | AMO variant plus the two things to fix before submitting (a real gecko id, and the MV2 -> MV3 note) |
+| `PUBLISHING.md` | The upload checklist, the pre-submission items that cause rejections, and the desktop-app signing routes |
+| `screenshots/` | `01` 1280x800 (button over a video), `02`/`03` 640x400 (popup). Reproduce with `build\verify\novadm-store-screenshots.js` against `build\verify\novadm-shot-page.js` |
+
+The Chromium manifest keeps its `key`, so a store install keeps the id
+`aabmcjpnkjpibbpdfkagnojbjjhiklcc` and the installed native host accepts it without changes.
+
+**Known pre-submission items:** the Firefox gecko id is `novadm@example.com` (change to a real domain
+before submitting, then update `BrowserIntegrationDefaults` and re-run `--register`), and the Chrome
+Web Store needs a one-time $5 developer fee while Edge Add-ons and AMO are free.

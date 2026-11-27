@@ -1,0 +1,45 @@
+# Firefox listing copy (addons.mozilla.org)
+
+Upload `build/dist/extensions/NovaDM-Firefox-<version>.zip`. AMO signs the package, so no
+self-signing is needed and the temporary-add-on step disappears for users.
+
+## Name
+
+`NovaDM Download Assistant`
+
+## Summary (max 250 characters)
+
+`Sends the video you are watching, or any download you start, to the NovaDM download manager on your PC. Requires the NovaDM desktop app.`
+
+## Description
+
+Same body as the Chromium listing (`chromium-edge-listing.md`), plus:
+
+```
+FIREFOX NOTES
+
+• Firefox only allows unsigned add-ons as temporary add-ons, so install NovaDM from this page rather
+  than loading the folder manually - the version here is signed by Mozilla and survives restarts.
+• The desktop application must be installed; this add-on is the bridge to it.
+```
+
+## Categories / tags
+
+Category: Download Management. Tags: download, downloader, video, media, youtube.
+
+## Technical notes for review
+
+- **Manifest V2.** The add-on uses `background.scripts` (a background page), `browser.webRequest`
+  in observation mode, `browser.downloads`, `browser.storage`, `browser.contextMenus` and
+  `nativeMessaging`. AMO still signs MV2 and warns; a WebExtension MV3 migration is tracked in the
+  handoff document (`PROJECT_CONTEXT.md`, section 7).
+- **The `browser_specific_settings.gecko.id` is `novadm@example.com`.** That id is what the installed
+  native host allows, so changing it requires updating `BrowserIntegrationDefaults` in
+  `NovaDM.NativeHost` and re-running `--register`. Use a real domain (for example
+  `novadm@busagwa.dev`) before publishing, so reviewers do not flag an example.com id.
+- **No remote code**, no `eval`, no injected third-party scripts. The only network activity is the
+  user's own pages plus the local native-messaging channel.
+
+## Screenshots
+
+1280×800 PNG, same three as the Chromium listing.
