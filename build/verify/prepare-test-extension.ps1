@@ -21,11 +21,21 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $RepositoryRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    [string] $RepositoryRoot
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+# $PSScriptRoot is not populated yet when a param default is evaluated on Windows PowerShell 5.1,
+# so resolve the default here (build\verify -> repository root).
+if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
+    $RepositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
+        $RepositoryRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
+    }
+}
 
 $chromiumSource = Join-Path $RepositoryRoot 'BrowserExtension\Chromium'
 $firefoxSource  = Join-Path $RepositoryRoot 'BrowserExtension\Firefox'
@@ -65,7 +75,22 @@ $null = New-TestCopy -Source $firefoxSource -Destination $firefoxTest -HostPatte
 
 $xpi = Join-Path $env:TEMP 'novadm-firefox-test.xpi'
 Remove-Item $xpi -Force -ErrorAction SilentlyContinue
-[System.IO.Compression.ZipFile]::CreateFromDirectory($firefoxTest, $xpi)
+
+# ZipFile.CreateFromDirectory on .NET Framework writes entry names with BACKSLASHES on Windows
+# ("content\overlay.js"). Firefox then cannot resolve the content script path inside the package and
+# silently never runs it, while root-level background scripts still load - which is exactly the
+# "add-on installs but no button" symptom. Write the entries ourselves with forward slashes.
+$archive = [System.IO.Compression.ZipFile]::Open($xpi, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    $prefixLength = $firefoxTest.Length + 1
+    foreach ($file in (Get-ChildItem $firefoxTest -Recurse -File)) {
+        $relative = $file.FullName.Substring($prefixLength) -replace '\\', '/'
+        $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $relative)
+    }
+}
+finally {
+    $archive.Dispose()
+}
 Write-Host ("  {0}  ({1:N0} bytes)" -f $xpi, (Get-Item $xpi).Length)
 
 # Prove the pinned id still matches what the installed native host allows.

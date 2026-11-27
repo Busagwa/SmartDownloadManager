@@ -44,7 +44,8 @@ node build\verify\novadm-prompt-test.js  9540 https://www.youtube.com/watch?v=aq
 | `novadm-prompt-test.js` | Calls `chrome.runtime.connectNative` from the extension's service worker and sends `Prompt`; the app must answer `success: true`. Isolates the transport from the page. |
 | `novadm-hello-health-test.js` | The original transport check: `Hello` (answered by the host itself) and `Health` (answered by the app through the pipe). Use it to tell a host problem from an app problem. |
 | `novadm-overlay-diag.js` | Not an assertion — prints page title/url, the execution contexts, whether the content script ran (`<html data-novadm-overlay>`), and what a synthetic hover produces. Use this first when the overlay does not appear. |
-| `novadm-firefox-test.ps1` | geckodriver session, temporary add-on install, navigate, hover, click, read the button. Currently **failing**: the Firefox content script does not run. |
+| `novadm-firefox-test.ps1` | geckodriver session, temporary add-on install, navigate, hover, click, read the button. **Passes** as of 0.5.2. |
+| `novadm-ui-browser-extension.ps1` | Drives the in-app "Browser extension" toolbar button through UI Automation, prints the window contents, screenshots it to `%TEMP%\novadm-browser-extension-window.png`, and closes it. Run it after any XAML change - symbol and resource names only resolve at load time. |
 | `prepare-test-extension.ps1` | Builds the two test copies and the Firefox XPI. |
 
 ## Why a test copy instead of the installed extension
@@ -53,6 +54,14 @@ Product manifests match `https://` for the real sites only; the fixture lives on
 no product pattern covers. The copy adds exactly that one match and keeps the manifest `key`, so the
 extension id is unchanged and the already-registered native host still accepts it. Nothing about the
 shipping extension changes.
+
+## Firefox XPI pitfall
+
+Do not build the test package with `ZipFile.CreateFromDirectory`: on .NET Framework it names entries
+`content\overlay.js` with a **backslash**, and Firefox then cannot resolve the content script inside the
+package. The add-on still installs and its root-level background scripts still load, so the only symptom is
+"no button ever appears" - which cost an entire debugging session. `prepare-test-extension.ps1` writes the
+entries itself with forward slashes.
 
 ## Troubleshooting
 

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -59,7 +59,10 @@ public sealed class YtDlpService
 
         var result = await ProcessRunner.RunCaptureAsync(ToolLocator.YtDlpPath, args, ct);
         if (result.ExitCode != 0)
-            throw new MediaToolException(LastError(result.StdErr) ?? "yt-dlp could not read this link.");
+        {
+            MediaToolLog.WriteFailure("yt-dlp", "probe", result.ExitCode, result.StdErr);
+            throw new MediaToolException(DescribeProbeFailure(result.ExitCode, result.StdErr));
+        }
 
         try
         {
@@ -150,6 +153,7 @@ public sealed class YtDlpService
         string? printedPath = null;
         string? sniffedPath = null;
         string? lastError = null;
+        var stderrTail = new Queue<string>(40);
         long lastReport = 0;
 
         void Report(MediaProgress p, bool force)
@@ -246,6 +250,10 @@ public sealed class YtDlpService
             {
                 if (line.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
                     lastError = line["ERROR:".Length..].Trim();
+
+                // Keep a bounded tail so a failure with no "ERROR:" prefix is still diagnosable.
+                stderrTail.Enqueue(line);
+                while (stderrTail.Count > 40) stderrTail.Dequeue();
             }
         }
 
@@ -253,7 +261,12 @@ public sealed class YtDlpService
 
         int exitCode = await ProcessRunner.RunAsync(ToolLocator.YtDlpPath, args, OnStdOut, OnStdErr, ct);
         if (exitCode != 0)
-            throw new MediaToolException(lastError ?? $"yt-dlp exited with code {exitCode}.");
+        {
+            string tail;
+            lock (gate) tail = string.Join(Environment.NewLine, stderrTail);
+            MediaToolLog.WriteFailure("yt-dlp", "download", exitCode, tail);
+            throw new MediaToolException(lastError ?? DescribeProbeFailure(exitCode, tail));
+        }
 
         string? path = printedPath ?? sniffedPath;
         if (string.IsNullOrWhiteSpace(path))
@@ -347,6 +360,32 @@ public sealed class YtDlpService
             if (t.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase)) last = t["ERROR:".Length..].Trim();
         }
         return last;
+    }
+
+    /// <summary>
+    /// Turns a failed probe into something a user can act on. yt-dlp does not always prefix its reason
+    /// with "ERROR:" - a Python traceback or a bare exception does not - and the previous fallback
+    /// ("yt-dlp could not read this link.") hid every one of those cases.
+    /// </summary>
+    private static string DescribeProbeFailure(int exitCode, string stderr)
+    {
+        string? known = LastError(stderr);
+        if (!string.IsNullOrWhiteSpace(known)) return known;
+
+        string? lastNonEmpty = null;
+        foreach (var line in stderr.Split('\n'))
+        {
+            string t = line.Trim();
+            if (t.Length > 0) lastNonEmpty = t;
+        }
+
+        const string hint = "The full output is in %LOCALAPPDATA%\\NovaDM\\logs\\media-tools.log.";
+
+        if (string.IsNullOrWhiteSpace(lastNonEmpty))
+            return $"yt-dlp failed without a message (exit code {exitCode}). {hint}";
+
+        if (lastNonEmpty.Length > 300) lastNonEmpty = lastNonEmpty[..300] + "...";
+        return $"yt-dlp failed (exit code {exitCode}): {lastNonEmpty} {hint}";
     }
 
     private static double? D(string s) =>

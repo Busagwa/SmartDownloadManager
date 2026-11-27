@@ -1,4 +1,4 @@
-; NovaDM installer (Inno Setup 6)
+﻿; NovaDM installer (Inno Setup 6)
 ;
 ; Build with:  powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1            (full)
 ;              powershell -ExecutionPolicy Bypass -File build\Build-Installer.ps1 -Slim      (slim)
@@ -21,7 +21,7 @@
 ;   * One AppId for both variants: installing one over the other upgrades instead of duplicating.
 
 #define AppName        "NovaDM"
-#define AppVersion     "0.5.0"
+#define AppVersion     "0.5.2"
 #define AppPublisher   "NovaDM"
 #define AppExeName     "NovaDM.exe"
 #define HostExeName    "NovaDM.NativeHost.exe"

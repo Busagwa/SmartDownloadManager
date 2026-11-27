@@ -310,6 +310,16 @@ public partial class MainWindow : FluentWindow
         _tray.SetMonitorChecked(_coordinator.MonitorClipboard);
     }
 
+    /// <summary>
+    /// Loading the extension is the one step a browser forces on us (Chrome 137+ refuses
+    /// --load-extension, and no browser has a scriptable "load unpacked"). This window removes the
+    /// guesswork from it instead of leaving the user to find a folder called BrowserExtension.
+    /// </summary>
+    private void BrowserExtension_Click(object sender, RoutedEventArgs e)
+    {
+        new BrowserExtensionWindow { Owner = this }.ShowDialog();
+    }
+
     private async void Theme_Click(object sender, RoutedEventArgs e)
     {
         bool dark = !ThemeService.IsDark;

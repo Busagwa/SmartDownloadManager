@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
 
     <!-- Shipped identity. Keep Version in sync with AppVersion in build\NovaDM.iss. -->
-    <Version>0.5.0</Version>
+    <Version>0.5.2</Version>
     <Product>NovaDM</Product>
     <Company>NovaDM</Company>
     <AssemblyTitle>NovaDM Download Manager</AssemblyTitle>

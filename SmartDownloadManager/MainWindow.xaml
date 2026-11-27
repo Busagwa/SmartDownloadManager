@@ -1,4 +1,4 @@
-﻿<ui:FluentWindow x:Class="NovaDM.MainWindow"
+<ui:FluentWindow x:Class="NovaDM.MainWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -63,6 +63,12 @@
                     <ui:Button Appearance="Transparent" Content="Settings" Click="Settings_Click">
                         <ui:Button.Icon>
                             <ui:SymbolIcon Symbol="Settings24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <ui:Button Appearance="Transparent" Content="Browser extension" Margin="4,0,0,0"
+                               Click="BrowserExtension_Click" ToolTip="Show how to load the bundled browser extension">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="PuzzlePiece24" />
                         </ui:Button.Icon>
                     </ui:Button>
                 </StackPanel>

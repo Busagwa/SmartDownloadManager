@@ -8,46 +8,57 @@
 
 ## 0. CURRENT STATE - read this first
 
-**Last session end:** 2026-11-27, commit `19aaaa4`, working tree clean.
+**Last session end:** 2026-11-27, version **0.5.2**.
 
 | | |
 |---|---|
-| Latest commit | `19aaaa4` feat(build): in-installer read-me and a slim installer variant |
-| Shareable artifacts | `build\dist\NovaDM-Setup-0.5.0.exe` (149.7 MB, self-contained) and `build\dist\NovaDM-Setup-0.5.0-slim.exe` (5 MB, needs the .NET 10 Desktop Runtime) |
-| Installed on this machine | Full variant at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
-| App/browser round trip | **Working** - in-page "Download with NovaDM" button → app floating prompt → download |
+| Shareable artifacts | `build\dist\NovaDM-Setup-0.5.2.exe` (149.7 MB, self-contained). Rebuild the slim variant with `-Slim` when needed |
+| Installed on this machine | 0.5.2 at `%LOCALAPPDATA%\Programs\NovaDM`, Chrome/Edge/Firefox registered, `--verify` 17/17 |
+| App/browser round trip | **Working in Chromium, Opera and Firefox** - in-page "Download with NovaDM" button → app floating prompt |
+| In-app help | Toolbar **"Browser extension"** button (puzzle icon) opens a window with the load steps, the folder path, Copy path, open-folder buttons, and live host registration status |
+
+**Build and install rule (the user relies on this to see what changed)**
+
+Every change is delivered as a **clean install of a bumped version**: stop the app, uninstall the previous
+version, delete any leftovers, install the new `NovaDM-Setup-<version>.exe`, then run `--verify` and the
+browser tests. The version number is bumped for every delivered build so the Windows app list and the
+`NovaDM.exe` file version prove which build is running (`0.5.2.0` today).
 
 **What works end to end**
 
 - Segmented HTTP download with resume, adaptive segment scaling, speed limit, queue, SQLite history.
 - Media download through `yt-dlp` + FFmpeg (quality picker, audio-only, merge), including YouTube, X, Instagram, Facebook, TikTok, Vimeo, Reddit via a pasted or copied link.
 - Clipboard detection with the floating prompt.
-- Browser integration: native host registration (`--register` / `--status` / `--verify`), and an in-page download button over videos on the eight supported sites.
+- Browser integration: native host registration (`--register` / `--status` / `--verify`), an in-page download button over videos on the eight supported sites, and an in-app window that explains and performs the one-time extension load.
+- A failed analyze now reports the real reason (exit code + last yt-dlp line) and writes the full output to `%LOCALAPPDATA%\NovaDM\logs\media-tools.log`.
 
 **Verified on the machine (not just "it compiles")**
 
 | Area | Evidence |
 |---|---|
-| Native host registration | `--verify` = 17 passed, 0 failed; manifests and HKCU keys read back and re-validated |
-| Chrome / Chromium | Chrome for Testing 158: real pointer move showed the button, click returned `Sent to NovaDM` |
+| Native host registration | `--verify` = 17 passed, 0 failed; manifests and HKCU keys read back and re-validated; `--status --json` shows chrome/edge/firefox Registered |
+| Chromium | Chrome for Testing 158: real pointer move showed the button, click returned `Sent to NovaDM` |
 | Opera 140 | same extension, same result |
-| Installer | install, upgrade-over-install, silent uninstall in 5.5 s, no leftovers, both variants |
-| Slim variant | 14.5 MB installed, app starts on the runtime alone, `--verify` 17/17, Prompt round trip PASS |
+| Firefox 161 | temporary add-on via geckodriver + Marionette: button shown, click returned `Sent to NovaDM` |
+| In-app extension window | driven by UI Automation: toolbar button opens it, path resolves to the installed folder, status shows all three browsers Registered, Close works |
+| Installer | clean uninstall then install of each version, no leftovers, `--verify` 17/17 afterwards |
 | IPC robustness | with a stalled client connected, `Health` still answers in 124 ms |
 
-**The three things most likely to bite the next person**
+**The four things most likely to bite the next person**
 
 1. **Do not run NovaDM elevated while testing the browser.** A pipe created by a high-integrity process rejects the medium-integrity browser host (`UnauthorizedAccessException` → the button reports `request_failed`). Start it from the Start menu, not an admin shell.
 2. **The extension must be loaded from the installed folder** (`{app}\BrowserExtension\Chromium`). A copy anywhere else has no `key`, gets a different extension ID, and the host refuses it with "Specified native messaging host not found".
 3. **Chrome 137+ and Edge block `--load-extension`.** Only Chrome for Testing (or a manual "Load unpacked") can load it. This is why browser tests use CfT.
+4. **Never build an XPI with `ZipFile.CreateFromDirectory`** - on .NET Framework it writes `content\overlay.js` with a backslash, Firefox cannot resolve the content script, and the add-on looks installed but does nothing. `build\verify\prepare-test-extension.ps1` writes forward-slash entries for this reason.
 
 **Open work, in priority order**
 
-1. **Firefox content script does not run** - the add-on installs as `novadm@example.com` but `data-novadm-overlay` stays `null` on a matched page. Diagnose with `build\verify\novadm-firefox-test.ps1`.
-2. **Browser download takeover** - the browser's own download is not cancelled, so an intercepted download is fetched twice (`downloads.onDeterminingFilename` + `cancel`).
-3. **Network sniffing fallback** for embedded players that expose no `<video>` (`chrome.webRequest`, observational only in MV3).
+1. **Browser download takeover** - the browser's own download is not cancelled, so an intercepted download is fetched twice (`downloads.onDeterminingFilename` + `cancel`).
+2. **Network sniffing fallback** for embedded players that expose no `<video>` (`chrome.webRequest`, observational only in MV3).
+3. **Probe payload size** - `-J` returns every caption track; a YouTube video measured ~30 MB here, which is slow on a weak connection and can trip the 45 s dialog timeout. A targeted `--print` would cut it.
 4. Remaining IPC/UX items: D2 (exit/logout crash chain), D3 (AddUrl still opens a modal dialog and always times out for the extension), and the `desktop_timeout` button label should say "NovaDM is not running".
 5. IDM parity features: scheduler/queues/priorities, per-host and per-download limits, proxy and HTTP auth, playlists, checksums, FTP.
+
 
 
 ---
@@ -576,6 +587,7 @@ Root namespace `NovaDM`; folder name = sub-namespace (`NovaDM.Engine`, `NovaDM.M
 | File | Contents |
 |---|---|
 | `Helpers/AppPaths.cs` | `DataDirectory` (`%LOCALAPPDATA%\NovaDM`), `DefaultDownloadDirectory` |
+| `Helpers/BrowserExtensionHelper.cs` | `FindExtensionRoot()` (installed and development layouts), `GetChromiumPath()`, `GetFirefoxPath()`, `OpenFolder(path)`, `ReadRegistrationAsync()` (runs the native host `--status --json`) |
 | `Helpers/ByteFormat.cs` | `Size`, `Speed`, `Duration` formatting |
 | `Helpers/FileNameHelper.cs` | `Sanitize`, `GetUniqueName(directory, name, isTakenByOthers)` |
 | `Helpers/FileCategoryHelper.cs` | `FileCategory` enum (Other, Video, Music, Documents, Compressed, Programs), `FromFileName` |
@@ -661,7 +673,7 @@ Open items only. Everything under "Fixed in Phase 4C" further down was a real de
 
 **Browser integration**
 
-1. **Firefox content script does not run.** The add-on installs as `novadm@example.com` and the native host accepts it, but `<html data-novadm-overlay>` stays `null` on a matched page, so no button appears. Highest-priority open item.
+1. **The probe downloads a very large JSON.** `-J` includes every caption track: a YouTube video measured about 30 MB here. On a weak connection that is slow and can trip the Add dialog's 45 s timeout. A targeted `--print` of only the fields `ParseInfo` needs would fix it. (The generic "yt-dlp could not read this link." message that hid failures is gone - see the fixed list.)
 2. **No download takeover.** A download the browser starts is observed but never cancelled, so approving it produces two copies. Needs `downloads.onDeterminingFilename` (or `onCreated` + `cancel`).
 3. **No network sniffing.** The overlay matches `<video>` elements only. Embedded players with no `<video>` in the DOM need observational `chrome.webRequest` for `.m3u8`/`.mpd`/`.mp4`.
 4. **A stale extension copy silently breaks the host.** Without the manifest `key` the extension gets a path-derived id and Chrome reports "Specified native messaging host not found". Documented in the read-me; it is the single most common support question.
@@ -704,19 +716,22 @@ Open items only. Everything under "Fixed in Phase 4C" further down was a real de
 - The Firefox background used `importScripts`, which does not exist in an MV2 background page, aborting the whole script.
 - Native host registration had no entry point at all (N1) and the only manifests were broken templates with a placeholder origin and a doubly escaped path (N2).
 - `AddUrl`/`Prompt` acknowledged nothing useful; `Prompt` now replies immediately and never opens a modal.
+- **The Firefox extension looked broken but was not.** The add-on installed and the host accepted it, yet no button appeared. Cause: the harness built the test XPI with `ZipFile.CreateFromDirectory`, which on .NET Framework names entries `content\overlay.js` with a backslash; Firefox could not resolve the content script, while the root-level background scripts still loaded. Fixed by writing forward-slash entries; Firefox 161 now passes end to end. The shipping extension was never affected because it is installed as files, not as a package.
+- **A failed analyze threw away the reason.** Any yt-dlp failure without an `ERROR:` prefix (a Python traceback, a bot check, a geo block) became "yt-dlp could not read this link." The message now carries the exit code and the last stderr line, and the full output is appended to `%LOCALAPPDATA%\NovaDM\logs\media-tools.log` (arguments are not logged, because they can carry a Cookie header).
+- **There was no in-app path to load the extension.** The toolbar now has a "Browser extension" button (`BrowserExtensionWindow`) with the steps for Chromium and Firefox, the resolved folder path, Copy path, open-folder buttons, and live `--status` output.
 
 ---
 
 ## 7. Next steps (in order)
 
-1. **Firefox content script.** The add-on loads and the host accepts `novadm@example.com`, but the overlay never appears (`data-novadm-overlay` is `null` on a matched page). Reproduce with `build\verify\novadm-firefox-test.ps1`; check that the manifest's `content_scripts[].matches` survives the temporary install, and that the script does not throw before it sets the marker.
-2. **Download takeover.** Use `downloads.onDeterminingFilename` (Chromium) or `onCreated` + `cancel()` so an approved browser download is not fetched twice. This is the single biggest behavioural gap against IDM.
-3. **Network sniffing fallback.** Observational `chrome.webRequest` for `.m3u8`, `.mpd` and media content types, behind a per-site allowlist, so embedded players with no `<video>` still work.
+1. **Download takeover.** Use `downloads.onDeterminingFilename` (Chromium) or `onCreated` + `cancel()` so an approved browser download is not fetched twice. This is the single biggest behavioural gap against IDM, and the most likely thing the next tester notices.
+2. **Network sniffing fallback.** Observational `chrome.webRequest` for `.m3u8`, `.mpd` and media content types, behind a per-site allowlist, so embedded players with no `<video>` still work (HLS players, some news sites, Twitch-style pages).
+3. **Shrink the probe JSON.** Replace `-J` with `--print` of just the fields `ParseInfo` reads. Measured 30 MB for one YouTube video today; that is the main remaining cause of a slow or timed-out analyze on a poor connection.
 4. **D3: get the modal dialog out of the IPC path.** The overlay already avoids it with `Prompt`; introduce a request broker so `AddUrl` can reply "accepted" immediately and the UI drains a queue. Until then the extension's "Send to NovaDM" button always times out.
 5. **D2: guard the exit path.** Wrap `MainWindow.ExitAsync` and `App.OnSessionEnding` so a failed shutdown step can never skip `Application.Shutdown()`, and release the instance mutex on its owning thread.
-6. **Diagnostics polish.** Replace the `desktop_timeout` button label with "NovaDM is not running"; surface `%LOCALAPPDATA%\NovaDM\logs\nativehost.log` from the extension popup.
+6. **Diagnostics polish.** Replace the `desktop_timeout` button label with "NovaDM is not running", and add a shortcut from the Browser extension window to the two log files.
 7. **IDM feature set**, roughly in value order: scheduler and queues with priorities, per-download and per-host connection limits, proxy and HTTP authentication, playlists, per-category folders, checksum verification, FTP.
-8. **Tests and CI.** The engine needs a local HTTP fixture server (ranges, 429 + Retry-After, ETag change, non-range servers, connection aborts). `build\verify\*` covers the browser path only, and needs Chrome for Testing - document that as a prerequisite in CI.
+8. **Tests and CI.** The engine needs a local HTTP fixture server (ranges, 429 + Retry-After, ETag change, non-range servers, connection aborts). `build\verify\*` covers the browser path and the extension window only, and needs Chrome for Testing - document that as a CI prerequisite.
 9. **Installer polish.** Code-signing certificate (removes the SmartScreen warning), then store listings for the extension.
 
 ### Native messaging protocol (implemented, plus the draft)
@@ -858,13 +873,20 @@ one AppId; uninstall before switching between them, because Inno only removes wh
 `geckodriver` at `%TEMP%\geckodriver\geckodriver.exe`.
 
 ```
+powershell -File build\verify\prepare-test-extension.ps1                # test copies + Firefox XPI
 node build\verify\novadm-overlay-page.js 8080                     # fixture page on http://localhost:8080
 chrome --user-data-dir=%TEMP%\p --load-extension=<test-ext> --remote-debugging-port=9540 ^
        --no-first-run --window-size=1400,900 about:blank
 node build\verify\novadm-overlay-test.js 9540 http://localhost:8080/   # expects "Sent to NovaDM"
 node build\verify\novadm-prompt-test.js  9540 https://www.youtube.com/watch?v=aqz-KE-bpKQ
 powershell -File build\verify\novadm-firefox-test.ps1                  # temporary add-on via Marionette
+powershell -File build\verify\novadm-ui-browser-extension.ps1           # drives the in-app button via UIA
 ```
+
+`novadm-ui-browser-extension.ps1` needs the app already running. It finds the "Browser extension" toolbar
+button through UI Automation, opens the window, prints every text it contains, screenshots it to
+`%TEMP%\novadm-browser-extension-window.png`, and closes it. Run it after any XAML change: symbol and
+resource names are resolved at load time, so a typo only fails at runtime.
 
 The fixture is served on `http://localhost`, which the product manifest does not match, so the test uses a
 copy of the extension whose manifest adds that one match (the `key` is kept, so the extension id and the
