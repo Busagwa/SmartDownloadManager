@@ -1012,6 +1012,8 @@ the installer's own `--register` keeps honouring it.
 `%LOCALAPPDATA%\NovaDM\extension-origins.json` and both Chrome and Edge manifests list it; `--verify`
 reports 17/17. Add the Chrome Web Store id the same way after that submission.
 
-**Blocking gap for real users:** the listing says the desktop app is required, but there is no installer
-URL anywhere and the repository is private. Publish `NovaDM-Setup-0.7.3.exe` as a GitHub Release asset
-(which needs the repository public) and add the link to every listing description.
+**Distribution is live.** GitHub Release `v0.7.3` (published 2026-11-28) carries
+`NovaDM-Setup-0.7.3.exe` (156,969,145 bytes) and its `.sha256.txt`; the asset hash matches the local
+build (`4EC8EDD9…8D8B80`). `https://github.com/Busagwa/SmartDownloadManager/releases/latest` answers 200
+and redirects to the tag, so the GET THE APP link in every listing resolves. Future releases inherit the
+link automatically because it uses `/latest`.

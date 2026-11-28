@@ -85,3 +85,14 @@ reinstalled, the origins file survives and the installer's `--register` keeps ho
 **Still missing for real users:** the listing says the desktop app is required, but there is no download
 link, and the repository is private. Until an installer URL exists, the published extension cannot be made
 to work by anyone who installs it from the store. That is the next blocking item.
+### Installer release
+
+| Item | Value |
+|---|---|
+| Release | `v0.7.3`, published 2026-11-28 |
+| Page | <https://github.com/Busagwa/SmartDownloadManager/releases/tag/v0.7.3> |
+| Permanent download link | <https://github.com/Busagwa/SmartDownloadManager/releases/latest> |
+| Asset | `NovaDM-Setup-0.7.3.exe` (156,969,145 bytes) + `.sha256.txt` |
+| SHA-256 | `4EC8EDD94115DEAC83D66582FBFAD379793E05897717F1227736DF49B37D8B80` |
+
+The listings point at `/releases/latest`, so each new release becomes the download without editing them.
