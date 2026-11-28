@@ -1005,6 +1005,12 @@ That script writes the file, re-runs `--register`, and prints `--verify`. `build
 shows what is trusted right now. The file lives in the per-user data folder, so it survives reinstalls and
 the installer's own `--register` keeps honouring it.
 
-**State: the Edge listing is published but its id is not yet wired.** Until it is, the store build installs
-and reports "Specified native messaging host not found". Get the id from Partner Center (Extension
-overview), run the script, and confirm the id appears in `--status --json`.
+**State: the Edge listing is PUBLISHED (2026-11-28) and its id is wired.** CRX ID
+`jnhbajgddkgiekijkckialhifdofobia`, Store ID `0RDCKC00XFN0`, store page
+<https://microsoftedge.microsoft.com/addons/detail/jnhbajgddkgiekijkckialhifdofobia>. The id lives in
+`%LOCALAPPDATA%\NovaDM\extension-origins.json` and both Chrome and Edge manifests list it; `--verify`
+reports 17/17. Add the Chrome Web Store id the same way after that submission.
+
+**Blocking gap for real users:** the listing says the desktop app is required, but there is no installer
+URL anywhere and the repository is private. Publish `NovaDM-Setup-0.7.3.exe` as a GitHub Release asset
+(which needs the repository public) and add the link to every listing description.

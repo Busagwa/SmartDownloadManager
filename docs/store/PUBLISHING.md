@@ -69,3 +69,19 @@ The extension listing does not make the installer trusted. For the `.exe`:
 - **Azure Trusted Signing** — about $10/month, the cheapest paid route to your own publisher name.
 - Until then: unsigned builds work, but every new friend sees "Unknown publisher" and must choose
   "More info → Run anyway". Publish the SHA-256 next to the download so they can verify the file.
+## Published listings
+
+| Store | Status | Identity |
+|---|---|---|
+| **Microsoft Edge Add-ons** | **Published** 2026-11-28 | CRX ID `jnhbajgddkgiekijkckialhifdofobia`, Store ID `0RDCKC00XFN0` |
+
+Store page: <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddkgiekijkckialhifdofobia>
+
+That CRX ID is trusted by the native host since 0.7.3 (via
+`%LOCALAPPDATA%\NovaDM\extension-origins.json`), so the published build can reach NovaDM. If the app is
+reinstalled, the origins file survives and the installer's `--register` keeps honouring it; confirm with
+`build\Add-StoreOrigin.ps1 -List`.
+
+**Still missing for real users:** the listing says the desktop app is required, but there is no download
+link, and the repository is private. Until an installer URL exists, the published extension cannot be made
+to work by anyone who installs it from the store. That is the next blocking item.
