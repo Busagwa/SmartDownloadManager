@@ -1,0 +1,21 @@
+NovaDM Browser Integration is the browser half of the NovaDM download manager for Windows. There are no accounts, logins or paywalls.
+
+WHAT CAN BE VERIFIED WITHOUT THE DESKTOP APP
+1. Open any page with an HTML5 video, for example https://www.w3schools.com/html/html5_video.asp
+2. Move the mouse over the video player. A button labelled "Download with NovaDM" appears near the top-right corner of the player.
+3. Click the toolbar icon. The popup shows "Video on this page", the "Take over browser downloads" switch, and a "Not taken over" list.
+4. Clicking the in-page button when the desktop app is not installed reports "NovaDM is not running". This is the intended graceful failure, not a broken submission: the add-on is a bridge and has nowhere to send the request.
+
+THE COMPANION DESKTOP APP (not needed for UI review)
+Full function needs the NovaDM Windows application, which registers a native messaging host. It is distributed separately from https://github.com/Busagwa/SmartDownloadManager/releases/latest. The UI described above is fully reviewable without it.
+
+WHY THE PERMISSIONS ARE BROAD
+- All-sites host access: a video can be on any site, and media is often served from a different domain (CDN or iframe player), so a fixed site list cannot cover it.
+- webRequest: observation only, used to list .m3u8/.mpd/.mp4 requests. Nothing is blocked, modified or redirected.
+- downloads: used to take over a download the user starts and hand its URL to NovaDM.
+- No remote code, no analytics, no data collection. All processing stays on the device.
+
+MANIFEST V2
+The add-on uses background.scripts and browser.webRequest in observation mode, so it is Manifest V2. An MV3 migration is planned.
+
+Contact: busbenja@hotmail.com

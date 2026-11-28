@@ -71,3 +71,12 @@ have to list the categories (for example `browsingActivity`, `websiteContent`) a
 them to users at install time.
 
 Source: <https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings>
+## AMO submission questions that are easy to get wrong
+
+| Question | Answer | Why |
+|---|---|---|
+| "Do You Need to Submit Source Code?" (code generators, minifiers, webpack, template engines) | **No** | The package is hand-written source: no bundler, no minifier, no transpiler. Saying yes would oblige us to ship a source package plus build steps that reproduce the exact submitted file. |
+| "This add-on is experimental" | No | It is a released, supported build. |
+| "requires payment, non-free services or software, or additional hardware" | **Yes** | It requires the NovaDM desktop application. AMO then shows users a notice; hiding it invites rejection. |
+| License | All Rights Reserved until a `LICENSE` file exists | The repository is public but unlicensed. Add MIT (or another OSI license) before switching, which is also a prerequisite for free OSS code signing. |
+| Version history | 0.4.0 placeholder id → 0.4.1 permanent id → **0.4.2** adds `data_collection_permissions` | 0.4.0 and 0.4.1 were rejected by AMO validation. |
