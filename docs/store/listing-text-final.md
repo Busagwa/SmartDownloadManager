@@ -13,6 +13,11 @@ WHAT IT DOES
 WHAT YOU NEED
 The NovaDM desktop application must be installed on the same PC. This extension is only the bridge: without the desktop app it cannot do anything, and it says so instead of failing silently.
 
+GET THE APP
+Download NovaDM free for Windows 10 and 11:
+https://github.com/Busagwa/SmartDownloadManager/releases/latest
+Install the app first, then use this extension.
+
 PRIVACY
 - Nothing is uploaded. The extension has no servers.
 - The page address and the media addresses it detects are sent only to the NovaDM application on your own computer, over a local connection.

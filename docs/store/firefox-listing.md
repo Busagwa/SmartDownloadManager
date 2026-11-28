@@ -21,6 +21,12 @@ FIREFOX NOTES
 • Firefox only allows unsigned add-ons as temporary add-ons, so install NovaDM from this page rather
   than loading the folder manually - the version here is signed by Mozilla and survives restarts.
 • The desktop application must be installed; this add-on is the bridge to it.
+
+GET THE APP
+NovaDM runs on Windows 10 and 11. Download it free from:
+https://github.com/Busagwa/SmartDownloadManager/releases/latest
+Install the app first, then use this extension. The in-app "Browser extension" button shows how to load
+the extension and opens the folder for you.
 ```
 
 ## Categories / tags
