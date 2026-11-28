@@ -134,18 +134,26 @@ internal static class ManagementRunner
 
     public static BrowserIntegrationOptions BuildIntegrationOptions(HostOptions options, string hostPath)
     {
+        // Every origin the host accepts: the pinned side-load id, the store ids from the per-user
+        // file (Edge and Chrome assign their own because store packages cannot carry "key"), and an
+        // explicit --extension-id override. De-duplicated so a file that repeats the default is harmless.
+        var chromiumOrigins = new List<string> { BrowserIntegrationDefaults.ChromiumExtensionId };
+        chromiumOrigins.AddRange(BrowserIntegrationDefaults.LoadExtraChromiumOrigins());
+        if (!string.IsNullOrWhiteSpace(options.ChromiumExtensionId))
+            chromiumOrigins.Add(options.ChromiumExtensionId.Trim());
+
+        var distinctOrigins = chromiumOrigins
+            .Where(origin => !string.IsNullOrWhiteSpace(origin))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
         return new BrowserIntegrationOptions
         {
             HostExecutablePath = hostPath,
             OutputDirectory = string.IsNullOrWhiteSpace(options.OutputDirectory)
                 ? DefaultOutputDirectoryFor(hostPath)
                 : Path.GetFullPath(options.OutputDirectory.Trim()),
-            ChromiumOrigins = new[]
-            {
-                string.IsNullOrWhiteSpace(options.ChromiumExtensionId)
-                    ? BrowserIntegrationDefaults.ChromiumExtensionId
-                    : options.ChromiumExtensionId.Trim()
-            },
+            ChromiumOrigins = distinctOrigins,
             FirefoxExtensions = new[]
             {
                 string.IsNullOrWhiteSpace(options.FirefoxExtensionId)

@@ -989,17 +989,22 @@ before submitting, then update `BrowserIntegrationDefaults` and re-run `--regist
 Web Store needs a one-time $5 developer fee while Edge Add-ons and AMO are free.
 ---
 
-## 15. Store extension ids (open task)
+## 15. Store extension ids (no rebuild needed since 0.7.3)
 
 The side-load build pins id `aabmcjpnkjpibbpdfkagnojbjjhiklcc` through the manifest `key`. Store builds
-cannot: **Edge rejects the `key` field**, and the Chrome Web Store assigns its own id anyway. So the two
-store ids are not known until the first upload, and each one must be added to
-`NovaDM.NativeHost/BrowserIntegrationDefaults.cs` (allowed origins) and shipped in an app update before
-a store build can reach NovaDM.
+cannot: **Edge rejects the `key` field**, and the Chrome Web Store assigns its own id anyway.
 
-Checklist when the ids arrive:
+Since 0.7.3 the host reads extra ids from `%LOCALAPPDATA%\NovaDM\extension-origins.json` (a JSON array of
+origins) at `--register` time, merged with the pinned id. Adding a store id is therefore a data change:
 
-1. Add `chrome-extension://<edge-id>/` and `chrome-extension://<chrome-id>/` to the allowed origins.
-2. Bump the app version, rebuild the installer, clean install.
-3. Run `NovaDM.NativeHost.exe --register` and `--verify` (the verify output lists the accepted ids).
-4. Only then announce the store listings.
+```
+powershell -ExecutionPolicy Bypass -File build\Add-StoreOrigin.ps1 -ExtensionId <store-extension-id>
+```
+
+That script writes the file, re-runs `--register`, and prints `--verify`. `build\Add-StoreOrigin.ps1 -List`
+shows what is trusted right now. The file lives in the per-user data folder, so it survives reinstalls and
+the installer's own `--register` keeps honouring it.
+
+**State: the Edge listing is published but its id is not yet wired.** Until it is, the store build installs
+and reports "Specified native messaging host not found". Get the id from Partner Center (Extension
+overview), run the script, and confirm the id appears in `--status --json`.

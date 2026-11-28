@@ -20,6 +20,8 @@ Edge rejects the manifest `key` ("The manifest shouldn't contain the key field")
 Store assigns its own id regardless, so **store packages are built without `key`** and the side-load
 package keeps it.
 
+Store ids are handled by `build\Add-StoreOrigin.ps1 -ExtensionId <id>`, which writes
+`%LOCALAPPDATA%\NovaDM\extension-origins.json` and re-registers the host - no rebuild.
 That has a consequence: a store build gets a **different extension id** from
 `aabmcjpnkjpibbpdfkagnojbjjhiklcc`. After the first upload, copy the id the dashboard shows, add
 `chrome-extension://<that-id>/` to `BrowserIntegrationDefaults` (native host allowed origins), rebuild,

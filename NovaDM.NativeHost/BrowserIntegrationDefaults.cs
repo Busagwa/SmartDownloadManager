@@ -27,6 +27,47 @@ public static class BrowserIntegrationDefaults
     /// <summary>The gecko id declared in BrowserExtension/Firefox/manifest.json.</summary>
     public const string FirefoxExtensionId = "novadm@example.com";
 
+    /// <summary>
+    /// Extra Chromium origins the host should also accept, one per line in a JSON array.
+    ///
+    /// A store build cannot carry the manifest "key" (Edge rejects the field), so the store assigns
+    /// its own extension id and the pinned <see cref="ChromiumExtensionId"/> no longer applies. Those
+    /// ids are only known after the first upload, so they live in this per-user file instead of a
+    /// compile-time constant: adding one is a data change plus a re-register, not a rebuild.
+    /// The installer runs --register, and this file survives reinstalls.
+    /// </summary>
+    public static string ExtraOriginsFilePath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "NovaDM",
+            "extension-origins.json");
+
+    /// <summary>
+    /// Reads <see cref="ExtraOriginsFilePath"/>. Missing, unreadable or malformed files yield an empty
+    /// list: a broken file must never stop the host from registering the ids it does know.
+    /// </summary>
+    public static IReadOnlyList<string> LoadExtraChromiumOrigins()
+    {
+        try
+        {
+            if (!File.Exists(ExtraOriginsFilePath)) return Array.Empty<string>();
+
+            string json = File.ReadAllText(ExtraOriginsFilePath);
+            string[]? values = System.Text.Json.JsonSerializer.Deserialize<string[]>(json);
+            if (values is null) return Array.Empty<string>();
+
+            return values
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (Exception)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
     /// <summary>Browsers registered by default. Opera is supported but opt-in because it is rarely installed.</summary>
     public static IReadOnlyList<BrowserTarget> DefaultTargets { get; } = new[]
     {

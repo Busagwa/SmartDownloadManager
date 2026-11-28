@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
 
     <!-- Shipped identity. Keep Version in sync with AppVersion in build\NovaDM.iss. -->
-    <Version>0.7.2</Version>
+    <Version>0.7.3</Version>
     <Product>NovaDM</Product>
     <Company>NovaDM</Company>
     <AssemblyTitle>NovaDM Download Manager</AssemblyTitle>
