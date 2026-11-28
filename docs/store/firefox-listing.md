@@ -49,3 +49,25 @@ Category: Download Management. Tags: download, downloader, video, media, youtube
 ## Screenshots
 
 1280×800 PNG, same three as the Chromium listing.
+## AMO requires a data-collection declaration (since 2025-11-03)
+
+New submissions are rejected without it:
+
+```
+The "data_collection_permissions" property is missing.
+```
+
+The manifest declares it under `browser_specific_settings.gecko`:
+
+```json
+"data_collection_permissions": {
+  "required": ["none"]
+}
+```
+
+`none` is correct for NovaDM: the extension transmits nothing off the device - it talks only to the local
+NovaDM application over native messaging. If a future version ever collected anything, this block would
+have to list the categories (for example `browsingActivity`, `websiteContent`) and the store would show
+them to users at install time.
+
+Source: <https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings>
