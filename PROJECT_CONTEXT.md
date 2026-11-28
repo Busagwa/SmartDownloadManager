@@ -8,7 +8,7 @@
 
 ## 0. CURRENT STATE - read this first
 
-**Last session end:** 2026-11-27, version **0.7.2** (extension 0.4.0).
+**Last session end:** 2026-11-29, version **0.7.4** (Chromium extension 0.4.0, Firefox 0.4.1).
 
 | | |
 |---|---|
@@ -1017,3 +1017,13 @@ reports 17/17. Add the Chrome Web Store id the same way after that submission.
 build (`4EC8EDD9…8D8B80`). `https://github.com/Busagwa/SmartDownloadManager/releases/latest` answers 200
 and redirects to the tag, so the GET THE APP link in every listing resolves. Future releases inherit the
 link automatically because it uses `/latest`.
+### Firefox gecko id (permanent since 0.7.4)
+
+The add-on id is `novadm@users.noreply.github.com` (was the placeholder `novadm@example.com`). It is
+declared in `BrowserExtension/Firefox/manifest.json`, mirrored in
+`NovaDM.NativeHost/BrowserIntegrationDefaults.FirefoxExtensionId`, and therefore written into the
+registered host manifest on `--register`. Verified end to end with geckodriver: the temporary add-on
+installs under the new id and the in-page button reaches NovaDM.
+
+AMO treats the id as the add-on's identity: changing it after the first upload creates a *new* listing,
+so it is frozen from the first submission onward.

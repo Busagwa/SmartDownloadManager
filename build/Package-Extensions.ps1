@@ -134,7 +134,10 @@ function New-ExtensionPackage {
 if (-not (Test-Path $OutputDirectory)) { New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null }
 
 $chromiumManifest = Get-Content (Join-Path $RepositoryRoot 'BrowserExtension\Chromium\manifest.json') -Raw | ConvertFrom-Json
+$firefoxManifest = Get-Content (Join-Path $RepositoryRoot 'BrowserExtension\Firefox\manifest.json') -Raw | ConvertFrom-Json
+# Each package is named after its OWN manifest version: the Firefox id change bumped only Firefox.
 $version = $chromiumManifest.version
+$firefoxVersion = $firefoxManifest.version
 
 Write-Host 'Packaging the browser extension'
 $packages = @(
@@ -143,7 +146,7 @@ $packages = @(
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Chromium') `
         -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$version-sideload.zip") -Browser 'Chromium'),
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Firefox') `
-        -Target (Join-Path $OutputDirectory "NovaDM-Firefox-$version.zip") -Browser 'Firefox')
+        -Target (Join-Path $OutputDirectory "NovaDM-Firefox-$firefoxVersion.zip") -Browser 'Firefox')
 )
 
 Write-Host ''

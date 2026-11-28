@@ -25,7 +25,7 @@ public static class BrowserIntegrationDefaults
     public const string ChromiumExtensionId = "aabmcjpnkjpibbpdfkagnojbjjhiklcc";
 
     /// <summary>The gecko id declared in BrowserExtension/Firefox/manifest.json.</summary>
-    public const string FirefoxExtensionId = "novadm@example.com";
+    public const string FirefoxExtensionId = "novadm@users.noreply.github.com";
 
     /// <summary>
     /// Extra Chromium origins the host should also accept, one per line in a JSON array.

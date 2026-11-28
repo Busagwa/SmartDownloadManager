@@ -1,6 +1,6 @@
 # Firefox listing copy (addons.mozilla.org)
 
-Upload `build/dist/extensions/NovaDM-Firefox-<version>.zip`. AMO signs the package, so no
+Upload `build/dist/extensions/NovaDM-Firefox-0.4.1.zip`. AMO signs the package, so no
 self-signing is needed and the temporary-add-on step disappears for users.
 
 ## Name
@@ -39,10 +39,10 @@ Category: Download Management. Tags: download, downloader, video, media, youtube
   in observation mode, `browser.downloads`, `browser.storage`, `browser.contextMenus` and
   `nativeMessaging`. AMO still signs MV2 and warns; a WebExtension MV3 migration is tracked in the
   handoff document (`PROJECT_CONTEXT.md`, section 7).
-- **The `browser_specific_settings.gecko.id` is `novadm@example.com`.** That id is what the installed
-  native host allows, so changing it requires updating `BrowserIntegrationDefaults` in
-  `NovaDM.NativeHost` and re-running `--register`. Use a real domain (for example
-  `novadm@busagwa.dev`) before publishing, so reviewers do not flag an example.com id.
+- **The `browser_specific_settings.gecko.id` is `novadm@users.noreply.github.com`** (permanent as of
+  version 0.4.1). It matches `BrowserIntegrationDefaults.FirefoxExtensionId` and the registered host
+  manifest, so nothing else needs changing before submission. Do not change it after the first upload:
+  AMO treats the id as the add-on's identity and a new id means a new listing.
 - **No remote code**, no `eval`, no injected third-party scripts. The only network activity is the
   user's own pages plus the local native-messaging channel.
 

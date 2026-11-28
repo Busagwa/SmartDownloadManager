@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
   "name": "NovaDM Browser Integration",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Send media to NovaDM: a floating download button over videos, media detection on any site, and download takeover.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "novadm@example.com",
+      "id": "novadm@users.noreply.github.com",
       "strict_min_version": "115.0"
     }
   },
