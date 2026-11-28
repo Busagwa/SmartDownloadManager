@@ -55,13 +55,14 @@ card is reloaded in `chrome://extensions`. This cost a confusing round: 0.2.0 on
 | Installer | clean uninstall then install of every version, no leftovers, `--verify` 17/17 afterwards |
 | IPC robustness | with a stalled client connected, `Health` still answers in 124 ms |
 
-**The five things most likely to bite the next person**
+**The six things most likely to bite the next person**
 
 1. **Do not run NovaDM elevated while testing the browser.** A high-integrity pipe rejects the browser host (`UnauthorizedAccessException` → the button reports `request_failed`).
 2. **The extension must be loaded from the installed folder** (`{app}\BrowserExtension\Chromium`). A copy elsewhere has no `key`, gets a different extension ID, and the host refuses it.
 3. **Chrome 137+ and Edge block `--load-extension`**; only Chrome for Testing or a manual "Load unpacked" works.
 4. **Never build an XPI with `ZipFile.CreateFromDirectory`** - it writes `content\overlay.js` with a backslash and Firefox silently never runs the content script.
 5. **An MV3 listener must be attached synchronously during start-up.** One attached after an `await` never sees the event; that is why takeover initially did nothing.
+6. **A running browser caches the native-messaging allow-list.** Re-running `--register` while Edge or Chrome is open does not affect that session: the browser keeps the list it read at start-up and answers "Access to the specified native messaging host is forbidden" for an id the manifest already lists. Always fully quit the browser (`Get-Process msedge | Stop-Process`) and reopen it after registering or after adding a store id. This cost a debugging round the day the Edge store listing went live - the manifest was rewritten at 22:36 while the Edge session had started at 21:58, so the 22:48 test still saw the old list.
 
 **Open work, in priority order**
 
@@ -946,7 +947,7 @@ installed on this machine. The script prints the resulting signature status and 
 - Friends: right-click the setup exe -> Properties -> **Unblock**, then SmartScreen *More info* -> *Run anyway*.
 - Publish the **SHA-256** next to the download so they can confirm the file (`Get-FileHash`).
 - The uninstaller inside the setup is not signed even when the setup is (Inno signs it only through its own
-  `SignTool` directive); that is cosmetic and can be closed later with the Windows SDK installed.
+  `SignTool` directive); that is cosmetic and can be closed later with the Windows SDK installed.
 
 ---
 
