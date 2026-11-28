@@ -13,7 +13,7 @@ and Opera to it.
 3. Start **NovaDM** from the Start menu (do not run it as administrator; an elevated app cannot be
    reached by a browser).
 4. Load the browser extension:
-   - **Edge:** install <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddkgiekijkckialhifdofobia>
+   - **Edge:** install <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddgkieijjkckialhifdofobia>
    - **Chrome / Opera:** `chrome://extensions` → Developer mode → **Load unpacked** →
      `%LOCALAPPDATA%\Programs\NovaDM\BrowserExtension\Chromium`
    - **Firefox:** `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** →

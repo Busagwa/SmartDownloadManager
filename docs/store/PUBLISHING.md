@@ -73,9 +73,9 @@ The extension listing does not make the installer trusted. For the `.exe`:
 
 | Store | Status | Identity |
 |---|---|---|
-| **Microsoft Edge Add-ons** | **Published** 2026-11-28 | CRX ID `jnhbajgddkgiekijkckialhifdofobia`, Store ID `0RDCKC00XFN0` |
+| **Microsoft Edge Add-ons** | **Published** 2026-11-28 | CRX ID `jnhbajgddgkieijjkckialhifdofobia`, Store ID `0RDCKC00XFN0` |
 
-Store page: <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddkgiekijkckialhifdofobia>
+Store page: <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddgkieijjkckialhifdofobia>
 
 That CRX ID is trusted by the native host since 0.7.3 (via
 `%LOCALAPPDATA%\NovaDM\extension-origins.json`), so the published build can reach NovaDM. If the app is

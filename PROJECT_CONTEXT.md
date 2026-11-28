@@ -1006,11 +1006,19 @@ That script writes the file, re-runs `--register`, and prints `--verify`. `build
 shows what is trusted right now. The file lives in the per-user data folder, so it survives reinstalls and
 the installer's own `--register` keeps honouring it.
 
-**State: the Edge listing is PUBLISHED (2026-11-28) and its id is wired.** CRX ID
-`jnhbajgddkgiekijkckialhifdofobia`, Store ID `0RDCKC00XFN0`, store page
-<https://microsoftedge.microsoft.com/addons/detail/jnhbajgddkgiekijkckialhifdofobia>. The id lives in
-`%LOCALAPPDATA%\NovaDM\extension-origins.json` and both Chrome and Edge manifests list it; `--verify`
-reports 17/17. Add the Chrome Web Store id the same way after that submission.
+**State: the Edge listing is PUBLISHED (2026-11-28) and its id is wired correctly.**
+CRX ID `jnhbajgddgkieijjkckialhifdofobia` (Store ID `0RDCKC00XFN0`), store page
+<https://microsoftedge.microsoft.com/addons/detail/jnhbajgddgkieijjkckialhifdofobia>. It is in
+`%LOCALAPPDATA%\NovaDM\extension-origins.json`; both Chrome and Edge manifests list it and `--verify`
+reports 17/17.
+
+**Never read an extension id off a screenshot.** The first attempt wired
+`jnhbajgddkgiekijkckialhifdofobia` - four characters transposed at positions 9, 10, 13 and 14 - which
+produced "Access to the specified native messaging host is forbidden" in Edge for two debugging rounds.
+The authoritative source is Edge's own installed folder name:
+`%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Extensions\<id>\<version>_0`. Note that Edge's store
+build injects its own `key` into the shipped manifest, which is why the store id is stable but differs
+from our side-load id.
 
 **Distribution is live.** GitHub Release `v0.7.3` (published 2026-11-28) carries
 `NovaDM-Setup-0.7.3.exe` (156,969,145 bytes) and its `.sha256.txt`; the asset hash matches the local
