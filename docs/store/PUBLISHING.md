@@ -74,6 +74,8 @@ The extension listing does not make the installer trusted. For the `.exe`:
 | Store | Status | Identity |
 |---|---|---|
 | **Microsoft Edge Add-ons** | **Published** 2026-11-28 | CRX ID `jnhbajgddgkieijjkckialhifdofobia`, Store ID `0RDCKC00XFN0` |
+| **Opera add-ons** | Uploaded 2026-11-30, awaiting moderation | ID `ofdgbdjehpibjkofkfmdhfkpacpgifgl` (auto-publishing enabled) |
+| **Firefox AMO** | Version 0.4.2 submitted 2026-11-29, in review | gecko id `novadm@users.noreply.github.com` |
 
 Store page: <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddgkieijjkckialhifdofobia>
 
@@ -96,3 +98,15 @@ to work by anyone who installs it from the store. That is the next blocking item
 | SHA-256 | `4EC8EDD94115DEAC83D66582FBFAD379793E05897717F1227736DF49B37D8B80` |
 
 The listings point at `/releases/latest`, so each new release becomes the download without editing them.
+### Opera specifics
+
+Opera's developer panel only exposes **Name, Slug, Category, Developer ID, ID** and two checkboxes. There are
+no summary or description fields: the store shows the `name` and `description` from the uploaded package's
+`manifest.json`, so changing the wording means editing that manifest and uploading a new version.
+
+Opera also assigns **its own extension id** (`ofdgbdjehpibjkofkfmdhfkpacpgifgl`), exactly like Edge, because
+store packages cannot carry the manifest `key`. It is trusted by the host through the same
+`extension-origins.json` mechanism. Opera reads the Chromium native-messaging registry key.
+
+The optional "Promotional Image" tab wants exactly **300x188** -
+`docs/store/artwork/tile-opera-300x188.png` is generated for it.
