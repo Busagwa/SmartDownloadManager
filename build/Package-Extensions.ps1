@@ -79,6 +79,9 @@ function Remove-ManifestKey {
 function Set-OperaDescription {
     param([string] $ManifestText)
 
+    # Opera's uploader validates the manifest with the same 132-character limit Chrome uses, so the long
+    # description CANNOT live here: an over-long value fails with "manifest.json is invalid ... is too long".
+    # The panel's Translations tab is where the per-language detailed description goes.
     $summary = 'Adds a Download button over videos and sends downloads to the NovaDM app on your PC.'
     $details = @(
         'NovaDM Browser Integration connects your browser to the NovaDM download manager for Windows, so downloads happen in NovaDM instead of the browser.',
@@ -96,16 +99,17 @@ function Set-OperaDescription {
         'Nothing is uploaded. The page address and the media addresses it detects are sent only to the NovaDM application on your own computer, over a local connection.'
     ) -join '\n'
 
-    # JSON string escaping: the manifest stores \n as two characters so the store sees real newlines.
-    $escaped = $summary + '\n\n' + $details
-    $escaped = $escaped.Replace('"', '\"')
+    # Summary only, 84 characters: well inside the limit.
+    $escaped = $summary.Replace('"', '\"')
 
     $pattern = '"description"\s*:\s*"[^"]*"'
     if (-not [regex]::IsMatch($ManifestText, $pattern)) { throw 'The manifest has no description field to replace.' }
     $updated = [regex]::Replace($ManifestText, $pattern, ('"description": "' + $escaped + '"'))
 
     $parsed = $updated | ConvertFrom-Json
-    if ($parsed.description -notmatch "`n`n") { throw 'The Opera description did not end up with a blank line.' }
+    if ($parsed.description.Length -gt 132) {
+        throw ("The Opera manifest description is {0} characters; the limit is 132." -f $parsed.description.Length)
+    }
 
     return $updated
 }
@@ -188,7 +192,7 @@ $firefoxManifest = Get-Content (Join-Path $RepositoryRoot 'BrowserExtension\Fire
 $version = $chromiumManifest.version
 # Opera will not accept a replacement package at a version it already has, so its package carries its own
 # number. The add-on identity is unaffected.
-$operaVersion = '0.4.1'
+$operaVersion = '0.4.2'
 $firefoxVersion = $firefoxManifest.version
 
 Write-Host 'Packaging the browser extension'

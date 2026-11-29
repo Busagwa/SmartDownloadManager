@@ -104,9 +104,17 @@ Opera's developer panel only exposes **Name, Slug, Category, Developer ID, ID** 
 no summary or description fields, and moderation fails with **"Detailed description missing for English"**
 until the package itself carries both parts.
 
-Opera builds the store text from the manifest `description`, split on a blank line: the first part becomes
-the summary, the rest the detailed description ([Opera staff explanation](https://forums.opera.com/topic/7744/how-to-add-multilingual-description/8)).
-A single-line description therefore has no detailed part.
+Opera's uploader validates the manifest with the **same 132-character limit Chrome uses**. Putting the summary
+plus the long text in `description` fails at upload with:
+
+```
+manifest.json is invalid. ... The parser reported: '<text>' is too long
+```
+
+The older split-on-a-blank-line advice ([Opera staff post](https://forums.opera.com/topic/7744/how-to-add-multilingual-description/8))
+cannot satisfy a 132-character limit, so the manifest carries the **84-character summary only** and the
+detailed description goes in the panel's **Translations** tab (per language). The packaging script enforces
+the limit and fails the build rather than shipping an invalid manifest again.
 
 `build\Package-Extensions.ps1` emits `NovaDM-Chromium-<v>-opera.zip` for exactly this: keyless like the
 Edge/Chrome package, but with the description rewritten to
