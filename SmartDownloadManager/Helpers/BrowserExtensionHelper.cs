@@ -24,6 +24,14 @@ public static class BrowserExtensionHelper
     {
         var candidates = new List<string>();
 
+        // A packaged install copies the extension to a stable per-user folder; prefer that, because the
+        // package path changes with every Store update and is painful to type into "Load unpacked".
+        string stable = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "NovaDM",
+            "BrowserExtension");
+        candidates.Add(stable);
+
         string baseDirectory = AppContext.BaseDirectory;
         candidates.Add(Path.Combine(baseDirectory, "BrowserExtension"));
 

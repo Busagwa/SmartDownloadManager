@@ -22,3 +22,8 @@ build/dist/
 *.user
 
 .vs/
+# MSIX pipeline outputs: the layout is a publish folder and build/tools holds extracted SDK binaries.
+# Neither belongs in git (hundreds of files, third-party).
+build/msix/layout/
+build/tools/
+build/dist/*.msix

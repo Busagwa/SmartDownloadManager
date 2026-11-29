@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX package manifest for NovaDM.
+
+  Two things here are not optional for this app:
+
+  1. runFullTrust. NovaDM is a WPF desktop application that spawns yt-dlp/ffmpeg and talks to a
+     browser over a named pipe; it cannot run inside the app container.
+
+  2. Write virtualization DISABLED (desktop6). By default an MSIX process has its HKCU writes and its
+     %LOCALAPPDATA% writes redirected into the package's virtual store. The browser reads the real
+     HKCU\Software\Google\Chrome\NativeMessagingHosts, so a virtualized registration would be invisible
+     and native messaging would fail with "host not found" for every packaged install. Disabling both
+     virtualizations makes the packaged build behave exactly like the installed one.
+
+  Identity: Name and Publisher must match what Partner Center assigns when the app name is reserved.
+  For local testing a self-signed certificate with the same Publisher subject is enough - see
+  build\Build-Msix.ps1 -SelfSign, which creates it and trusts it for the current user only.
+-->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+    IgnorableNamespaces="uap rescap desktop6">
+
+  <Identity
+      Name="NovaDM.DownloadManager"
+      Publisher="CN=NovaDM"
+      Version="0.7.4.0"
+      ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>NovaDM</DisplayName>
+    <PublisherDisplayName>NovaDM</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Windows download manager with browser integration</Description>
+    <!--
+      Virtualization control lives in Properties, not in an extension (the extension form fails to
+      parse: "The attribute 'Category' with value 'windows.fileSystemWriteVirtualization' failed").
+      "disabled" means writes go to the real %LOCALAPPDATA% and the real HKCU, which is what the
+      browser's native-messaging lookup and the yt-dlp updater both require.
+    -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="NovaDM" Executable="NovaDM.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+          DisplayName="NovaDM"
+          Description="Download manager: segmented HTTP, video and audio, browser integration"
+          BackgroundColor="transparent"
+          Square150x150Logo="Assets\Square150x150Logo.png"
+          Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Required to pair with the disabled write virtualizations above. -->
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

@@ -1,4 +1,4 @@
-﻿using NovaDM.Helpers;
+using NovaDM.Helpers;
 using System.IO;
 
 namespace NovaDM.Media;
@@ -7,11 +7,13 @@ public static class ToolLocator
 {
     public static string? Find(string exeName)
     {
+        // The per-user copy is checked FIRST: in an MSIX install the package folder is read-only and
+        // version-specific, so "Update video tools" can only replace a copy under %LOCALAPPDATA%.
         string[] candidates =
         {
+            Path.Combine(AppPaths.DataDirectory, "Tools", exeName),
             Path.Combine(AppContext.BaseDirectory, "Tools", exeName),
-            Path.Combine(AppContext.BaseDirectory, exeName),
-            Path.Combine(AppPaths.DataDirectory, "Tools", exeName)
+            Path.Combine(AppContext.BaseDirectory, exeName)
         };
         foreach (var candidate in candidates)
             if (File.Exists(candidate)) return candidate;

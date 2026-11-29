@@ -8,7 +8,7 @@
 
 ## 0. CURRENT STATE - read this first
 
-**Last session end:** 2026-11-29, version **0.7.4** (Chromium extension 0.4.0, Firefox 0.4.1).
+**Last session end:** 2026-11-30, version **0.8.0** (Chromium extension 0.4.0, Firefox 0.4.2). MSIX packaging works.
 
 | | |
 |---|---|
@@ -1035,3 +1035,49 @@ installs under the new id and the in-page button reaches NovaDM.
 
 AMO treats the id as the add-on's identity: changing it after the first upload creates a *new* listing,
 so it is frozen from the first submission onward.
+---
+
+## 16. MSIX packaging for the Microsoft Store (working, not yet submitted)
+
+`build\Build-Msix.ps1` produces `build\dist\NovaDM-<version>-x64.msix`. Built and install-tested at
+0.8.0: **188.9 MB**, `makeappx` validated the manifest, `Add-AppxPackage` succeeded, and the packaged app
+provisioned itself correctly.
+
+**Tooling without the Windows SDK.** makeappx/makepri/signtool are not installed on this machine, so the
+script uses `build\tools\sdk` - extracted from the `Microsoft.Windows.SDK.BuildTools` NuGet package. Every
+file in that folder must be extracted, not just the exes: the exes fail with "side-by-side configuration
+is incorrect" without their sibling DLLs.
+
+**Three things the manifest must get right, all of which fail silently otherwise:**
+
+1. `runFullTrust` - a WPF app that spawns yt-dlp and uses a named pipe cannot run in the container.
+2. **Write virtualization must be disabled**, in `<Properties>` (not as an extension - the extension form
+   fails with `The attribute 'Category' with value 'windows.fileSystemWriteVirtualization' failed to
+   parse`):
+   ```xml
+   <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+   <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+   ```
+   paired with `<rescap:Capability Name="unvirtualizedResources"/>`. Without this, the native-messaging
+   registration lands in the package's virtual HKCU and no browser can see it.
+3. `Identity/Publisher` must equal the Partner Center value at submission (CN=&lt;guid&gt;), and the
+   certificate subject at local test time.
+
+**First-run provisioning** (`Services/PackagedProvisioning.cs`, no-op outside a package): copies
+`NativeHost`, `Tools` and `BrowserExtension` from the package into `%LOCALAPPDATA%\NovaDM`, then registers
+the host **from that stable path**. Verified: after installing the MSIX, all three registry entries point
+at `%LOCALAPPDATA%\NovaDM\NativeHost\NovaDM.NativeHost.exe` rather than the versioned `WindowsApps`
+folder, with the side-load, Edge-store and Firefox ids all preserved and `--verify` at 17/17.
+
+`ToolLocator` now prefers `%LOCALAPPDATA%\NovaDM\Tools`, and `BrowserExtensionHelper` prefers the stable
+extension copy - both needed because the package folder is read-only and changes on every update.
+
+**Local install test recipe** (self-signed): `Build-Msix.ps1 -SelfSign` creates a code-signing certificate
+with the manifest subject and trusts it for the current user. An **elevated** `Add-AppxPackage` still
+validated against the machine store and failed with `0x800B0109` until the certificate was also added to
+`LocalMachine\Root` and `LocalMachine\TrustedPeople`.
+
+**Remaining before submission:** reserve the app name in Partner Center, copy its `Publisher` value,
+rebuild with `-Publisher "CN=<guid>"` (no `-SelfSign`), upload the .msix, and provide the Store listing
+art (the 300x300 logo and screenshots already exist). Store review will ask why `unvirtualizedResources`
+is needed - the answer is the native-messaging registration.

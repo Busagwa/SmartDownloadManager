@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using NovaDM.Helpers;
+
+namespace NovaDM.Services;
+
+/// <summary>
+/// Prepares a packaged (MSIX) install so browser integration and tool updates keep working.
+///
+/// Two problems only exist when NovaDM runs from an MSIX package:
+///
+/// 1. The package is installed under C:\Program Files\WindowsApps\&lt;name&gt;_&lt;version&gt;_&lt;arch&gt;
+///    and that folder changes on every update. A native-messaging manifest pointing into it would break
+///    on the first Store update, so the host is copied to %LOCALAPPDATA%\NovaDM\NativeHost (a stable
+///    path) and registered from there.
+///
+/// 2. The package folder is read-only, so yt-dlp could never be replaced by "Update video tools". The
+///    tools are copied to %LOCALAPPDATA%\NovaDM\Tools, which ToolLocator prefers.
+///
+/// The browser extension folder is copied for the same reason: "Load unpacked" needs a path that does
+/// not change, and the packaged path is both versioned and awkward to type.
+/// </summary>
+public static class PackagedProvisioning
+{
+    private const int AppModelErrorNoPackage = 15700;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetCurrentPackageFullName(ref int packageFullNameLength, System.Text.StringBuilder? packageFullName);
+
+    public static bool IsPackaged
+    {
+        get
+        {
+            try
+            {
+                int length = 0;
+                int result = GetCurrentPackageFullName(ref length, null);
+                return result != AppModelErrorNoPackage;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static string DataDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NovaDM");
+
+    private static string MarkerPath => Path.Combine(DataDirectory, "provisioned.txt");
+
+    /// <summary>
+    /// Runs once per packaged install (and again when the app version changes). Never throws: a failure
+    /// here must not stop NovaDM from starting - the user simply gets a browser integration that does
+    /// not connect, and the in-app window explains how to register.
+    /// </summary>
+    public static async Task EnsureAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsPackaged) return;
+
+        string stamp = typeof(PackagedProvisioning).Assembly.GetName().Version?.ToString() ?? "0";
+        try
+        {
+            if (File.Exists(MarkerPath) && File.ReadAllText(MarkerPath).Trim() == stamp) return;
+        }
+        catch (Exception)
+        {
+            // A missing or unreadable marker just means "provision again".
+        }
+
+        try
+        {
+            Directory.CreateDirectory(DataDirectory);
+
+            CopyDirectory(Path.Combine(AppContext.BaseDirectory, "NativeHost"), Path.Combine(DataDirectory, "NativeHost"), skipExisting: false);
+            CopyDirectory(Path.Combine(AppContext.BaseDirectory, "Tools"), Path.Combine(DataDirectory, "Tools"), skipExisting: true);
+            CopyDirectory(Path.Combine(AppContext.BaseDirectory, "BrowserExtension"), Path.Combine(DataDirectory, "BrowserExtension"), skipExisting: false);
+
+            string hostExe = Path.Combine(DataDirectory, "NativeHost", "NovaDM.NativeHost.exe");
+            if (File.Exists(hostExe))
+            {
+                var startInfo = new ProcessStartInfo(hostExe)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                startInfo.ArgumentList.Add("--register");
+                startInfo.ArgumentList.Add("--host-exe");
+                startInfo.ArgumentList.Add(hostExe);
+                startInfo.ArgumentList.Add("--output");
+                startInfo.ArgumentList.Add(Path.GetDirectoryName(hostExe)!);
+                startInfo.ArgumentList.Add("--quiet");
+
+                using Process? process = Process.Start(startInfo);
+                if (process is not null)
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                    await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                    AppLog.Info($"Packaged provisioning: native host registered from {hostExe} (exit {process.ExitCode}).");
+                }
+            }
+
+            File.WriteAllText(MarkerPath, stamp);
+            AppLog.Info($"Packaged provisioning completed for {stamp}.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Packaged provisioning failed", ex);
+        }
+    }
+
+    private static void CopyDirectory(string source, string destination, bool skipExisting)
+    {
+        if (!Directory.Exists(source)) return;
+
+        Directory.CreateDirectory(destination);
+        foreach (string directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(directory.Replace(source, destination));
+        }
+
+        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string target = file.Replace(source, destination);
+            if (skipExisting && File.Exists(target)) continue;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+    }
+}

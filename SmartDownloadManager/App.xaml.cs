@@ -47,6 +47,10 @@ public partial class App : Application
                 return;
             }
 
+            // MSIX: move the host, tools and extension to stable per-user paths and register the host
+            // from there. No-op for the Inno Setup install and for development runs.
+            await Services.PackagedProvisioning.EnsureAsync();
+
             await Coordinator.InitializeAsync();
             Services.ThemeService.Apply(Coordinator.DarkTheme);
 
