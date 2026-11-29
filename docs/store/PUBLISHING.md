@@ -112,6 +112,11 @@ A single-line description therefore has no detailed part.
 Edge/Chrome package, but with the description rewritten to
 "`<summary>`\n\n`<details>`". Upload that one to Opera, not the plain store package.
 
+Opera will not accept a **replacement package at the version it already holds**, and deleting the add-on is
+irreversible ("you will not be able to upload another add-on with the same name") - it would also discard the
+extension id the native host trusts. So the Opera package carries its own version number
+(`$operaVersion = '0.4.1'` in the script) and is uploaded as a **new version** of the same add-on.
+
 Opera also assigns **its own extension id** (`ofdgbdjehpibjkofkfmdhfkpacpgifgl`), exactly like Edge, because
 store packages cannot carry the manifest `key`. It is trusted by the host through the same
 `extension-origins.json` mechanism. Opera reads the Chromium native-messaging registry key.

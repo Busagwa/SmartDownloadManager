@@ -116,7 +116,8 @@ function New-ExtensionPackage {
         [string] $Target,
         [string] $Browser,
         [switch] $StripKey,
-        [switch] $Opera
+        [switch] $Opera,
+        [string] $VersionOverride
     )
 
     $manifestPath = Join-Path $Source 'manifest.json'
@@ -133,6 +134,10 @@ function New-ExtensionPackage {
     $temporaryManifest = $null
     $rewritten = if ($StripKey -and $manifest.key) { Remove-ManifestKey -ManifestText $manifestText } else { $manifestText }
     if ($Opera) { $rewritten = Set-OperaDescription -ManifestText $rewritten }
+    if (-not [string]::IsNullOrWhiteSpace($VersionOverride)) {
+        $rewritten = [regex]::Replace($rewritten, '"version"\s*:\s*"[^"]*"', ('"version": "' + $VersionOverride + '"'))
+        $version = $VersionOverride
+    }
 
     if ($rewritten -ne $manifestText) {
         $temporaryManifest = Join-Path ([System.IO.Path]::GetTempPath()) ("novadm-manifest-{0}.json" -f [guid]::NewGuid().ToString('N'))
@@ -181,6 +186,9 @@ $chromiumManifest = Get-Content (Join-Path $RepositoryRoot 'BrowserExtension\Chr
 $firefoxManifest = Get-Content (Join-Path $RepositoryRoot 'BrowserExtension\Firefox\manifest.json') -Raw | ConvertFrom-Json
 # Each package is named after its OWN manifest version: the Firefox id change bumped only Firefox.
 $version = $chromiumManifest.version
+# Opera will not accept a replacement package at a version it already has, so its package carries its own
+# number. The add-on identity is unaffected.
+$operaVersion = '0.4.1'
 $firefoxVersion = $firefoxManifest.version
 
 Write-Host 'Packaging the browser extension'
@@ -190,7 +198,7 @@ $packages = @(
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Chromium') `
         -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$version-sideload.zip") -Browser 'Chromium'),
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Chromium') `
-        -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$version-opera.zip") -Browser 'Opera' -StripKey -Opera),
+        -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$operaVersion-opera.zip") -Browser 'Opera' -StripKey -Opera -VersionOverride $operaVersion),
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Firefox') `
         -Target (Join-Path $OutputDirectory "NovaDM-Firefox-$firefoxVersion.zip") -Browser 'Firefox')
 )
