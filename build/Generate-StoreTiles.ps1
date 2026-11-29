@@ -132,5 +132,10 @@ New-StoreTile -Path (Join-Path $artwork 'tile-large-1400x560.png') -Width 1400 -
     -IconSize 150 -TitleSize 62 -SubtitleSize 26 -Margin 76 `
     -Title 'NovaDM' -Subtitle 'Send videos and downloads to your PC' -Pill 'Download with NovaDM'
 
+# Opera's add-on control panel asks for exactly 300x188 for its optional promotional slot.
+New-StoreTile -Path (Join-Path $artwork 'tile-opera-300x188.png') -Width 300 -Height 188 `
+    -IconSize 46 -TitleSize 22 -SubtitleSize 11 -Margin 16 `
+    -Title 'NovaDM' -Subtitle 'Download with NovaDM'
+
 $icon.Dispose()
 Write-Host ("Output: {0}" -f $artwork)
