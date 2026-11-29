@@ -70,12 +70,53 @@ function Remove-ManifestKey {
     return $withoutKey
 }
 
+<#
+    Opera has no description field in its developer panel. Its store text comes from the manifest
+    "description", split on a blank line: the first part is the summary, the rest the detailed
+    description. A single-line description therefore fails moderation with
+    "Detailed description missing for English".
+#>
+function Set-OperaDescription {
+    param([string] $ManifestText)
+
+    $summary = 'Adds a Download button over videos and sends downloads to the NovaDM app on your PC.'
+    $details = @(
+        'NovaDM Browser Integration connects your browser to the NovaDM download manager for Windows, so downloads happen in NovaDM instead of the browser.',
+        '',
+        'WHAT IT DOES',
+        '- Adds a "Download with NovaDM" button over the video you are watching. Click it and NovaDM shows the title and quality options, then downloads it.',
+        '- Detects media the page loads in the background (.m3u8, .mpd, .mp4), so player pages with no visible video element still work.',
+        '- Takes over downloads you start in the browser: the browser copy is cancelled and the file continues in NovaDM''s queue with resume, multiple connections and a speed limit.',
+        '- Right-click any link or video to send it to NovaDM.',
+        '',
+        'WHAT YOU NEED',
+        'The NovaDM desktop application must be installed on the same PC. Install it free from https://github.com/Busagwa/SmartDownloadManager/releases/latest - this extension is only the bridge.',
+        '',
+        'PRIVACY',
+        'Nothing is uploaded. The page address and the media addresses it detects are sent only to the NovaDM application on your own computer, over a local connection.'
+    ) -join '\n'
+
+    # JSON string escaping: the manifest stores \n as two characters so the store sees real newlines.
+    $escaped = $summary + '\n\n' + $details
+    $escaped = $escaped.Replace('"', '\"')
+
+    $pattern = '"description"\s*:\s*"[^"]*"'
+    if (-not [regex]::IsMatch($ManifestText, $pattern)) { throw 'The manifest has no description field to replace.' }
+    $updated = [regex]::Replace($ManifestText, $pattern, ('"description": "' + $escaped + '"'))
+
+    $parsed = $updated | ConvertFrom-Json
+    if ($parsed.description -notmatch "`n`n") { throw 'The Opera description did not end up with a blank line.' }
+
+    return $updated
+}
+
 function New-ExtensionPackage {
     param(
         [string] $Source,
         [string] $Target,
         [string] $Browser,
-        [switch] $StripKey
+        [switch] $StripKey,
+        [switch] $Opera
     )
 
     $manifestPath = Join-Path $Source 'manifest.json'
@@ -90,9 +131,12 @@ function New-ExtensionPackage {
     }
 
     $temporaryManifest = $null
-    if ($StripKey -and $manifest.key) {
+    $rewritten = if ($StripKey -and $manifest.key) { Remove-ManifestKey -ManifestText $manifestText } else { $manifestText }
+    if ($Opera) { $rewritten = Set-OperaDescription -ManifestText $rewritten }
+
+    if ($rewritten -ne $manifestText) {
         $temporaryManifest = Join-Path ([System.IO.Path]::GetTempPath()) ("novadm-manifest-{0}.json" -f [guid]::NewGuid().ToString('N'))
-        [System.IO.File]::WriteAllText($temporaryManifest, (Remove-ManifestKey -ManifestText $manifestText), (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($temporaryManifest, $rewritten, (New-Object System.Text.UTF8Encoding($false)))
     }
 
     Remove-Item $Target -Force -ErrorAction SilentlyContinue
@@ -145,6 +189,8 @@ $packages = @(
         -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$version.zip") -Browser 'Chromium' -StripKey),
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Chromium') `
         -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$version-sideload.zip") -Browser 'Chromium'),
+    (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Chromium') `
+        -Target (Join-Path $OutputDirectory "NovaDM-Chromium-$version-opera.zip") -Browser 'Opera' -StripKey -Opera),
     (New-ExtensionPackage -Source (Join-Path $RepositoryRoot 'BrowserExtension\Firefox') `
         -Target (Join-Path $OutputDirectory "NovaDM-Firefox-$firefoxVersion.zip") -Browser 'Firefox')
 )
@@ -153,6 +199,7 @@ Write-Host ''
 Write-Host 'Upload targets'
 Write-Host '  NovaDM-Chromium-<v>.zip           -> Microsoft Edge Add-ons AND Chrome Web Store (no "key"; Edge rejects it)'
 Write-Host '  NovaDM-Chromium-<v>-sideload.zip  -> local install only ("Load unpacked"); keeps the pinned id'
+Write-Host '  NovaDM-Chromium-<v>-opera.zip     -> Opera add-ons (same zip, description split into summary + details)'
 Write-Host '  NovaDM-Firefox-<v>.zip            -> addons.mozilla.org (AMO signs it)'
 Write-Host ''
 Write-Host 'Remember: a store build gets its own extension id. Add it to BrowserIntegrationDefaults and'

@@ -101,8 +101,16 @@ The listings point at `/releases/latest`, so each new release becomes the downlo
 ### Opera specifics
 
 Opera's developer panel only exposes **Name, Slug, Category, Developer ID, ID** and two checkboxes. There are
-no summary or description fields: the store shows the `name` and `description` from the uploaded package's
-`manifest.json`, so changing the wording means editing that manifest and uploading a new version.
+no summary or description fields, and moderation fails with **"Detailed description missing for English"**
+until the package itself carries both parts.
+
+Opera builds the store text from the manifest `description`, split on a blank line: the first part becomes
+the summary, the rest the detailed description ([Opera staff explanation](https://forums.opera.com/topic/7744/how-to-add-multilingual-description/8)).
+A single-line description therefore has no detailed part.
+
+`build\Package-Extensions.ps1` emits `NovaDM-Chromium-<v>-opera.zip` for exactly this: keyless like the
+Edge/Chrome package, but with the description rewritten to
+"`<summary>`\n\n`<details>`". Upload that one to Opera, not the plain store package.
 
 Opera also assigns **its own extension id** (`ofdgbdjehpibjkofkfmdhfkpacpgifgl`), exactly like Edge, because
 store packages cannot carry the manifest `key`. It is trusted by the host through the same
