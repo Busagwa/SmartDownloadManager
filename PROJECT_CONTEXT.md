@@ -1081,3 +1081,24 @@ validated against the machine store and failed with `0x800B0109` until the certi
 rebuild with `-Publisher "CN=<guid>"` (no `-SelfSign`), upload the .msix, and provide the Store listing
 art (the 300x300 logo and screenshots already exist). Store review will ask why `unvirtualizedResources`
 is needed - the answer is the native-messaging registration.
+### Store identity (reserved 2026-11-30)
+
+| Field | Value |
+|---|---|
+| Package/Identity/Name | `Busagwa.NovaDM` |
+| Package/Identity/Publisher | `CN=0909CC74-8D7D-496A-9BA5-834D6F6274DD` |
+| PublisherDisplayName | `Busagwa` |
+| Store ID | `9P5CH1WTWSQW` |
+| Store page | <https://apps.microsoft.com/detail/9P5CH1WTWSQW> |
+
+Build the submission package with those exact values and **no** `-SelfSign` (the Store signs it):
+
+```
+powershell -ExecutionPolicy Bypass -File build\Build-Msix.ps1 `
+  -Version 0.8.0.0 -IdentityName "Busagwa.NovaDM" `
+  -Publisher "CN=0909CC74-8D7D-496A-9BA5-834D6F6274DD" -PublisherDisplayName "Busagwa" -SkipPublish
+```
+
+Verified inside the produced package: Name and Publisher match Partner Center, `runFullTrust` and
+`unvirtualizedResources` are declared, and both write virtualizations are disabled. The `.msix` is
+unsigned, which is what the Store expects.

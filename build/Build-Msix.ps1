@@ -35,6 +35,8 @@ param(
     [string] $Version = '0.7.4.0',
     [string] $Publisher = 'CN=NovaDM',
     [string] $IdentityName = 'NovaDM.DownloadManager',
+    # Must equal the publisher display name of the Partner Center account, or submission validation fails.
+    [string] $PublisherDisplayName = 'NovaDM',
     [string] $DotnetPath,
     [string] $MakeAppxPath,
     [string] $SignToolPath,
@@ -94,6 +96,7 @@ Write-Host 'NovaDM MSIX build' -ForegroundColor Cyan
 Write-Host ("  version    : {0}" -f $Version)
 Write-Host ("  identity   : {0}" -f $IdentityName)
 Write-Host ("  publisher  : {0}" -f $Publisher)
+Write-Host ("  display    : {0}" -f $PublisherDisplayName)
 Write-Host ("  makeappx   : {0}" -f $makeappx)
 
 if (-not (Test-Path $distDirectory)) { New-Item -ItemType Directory -Path $distDirectory -Force | Out-Null }
@@ -175,6 +178,7 @@ $manifest = Get-Content $manifestTemplate -Raw
 $manifest = $manifest -replace 'Version="[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"', ('Version="' + $Version + '"')
 $manifest = $manifest -replace 'Publisher="[^"]*"', ('Publisher="' + $Publisher + '"')
 $manifest = $manifest -replace 'Name="NovaDM\.DownloadManager"', ('Name="' + $IdentityName + '"')
+$manifest = $manifest -replace '<PublisherDisplayName>[^<]*</PublisherDisplayName>', ('<PublisherDisplayName>' + $PublisherDisplayName + '</PublisherDisplayName>')
 [System.IO.File]::WriteAllText((Join-Path $layoutDirectory 'AppxManifest.xml'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host '  AppxManifest.xml written'
 
