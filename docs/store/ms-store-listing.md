@@ -135,3 +135,49 @@ The trailer adds a video block to the product page. Skipping it does not block s
 
 Regenerate with `build\Generate-StoreTrailer.ps1`; frames are drawn natively at 1920×1080 rather than
 upscaled from screenshots, so the text stays sharp.
+## Restricted capability justifications (Submission options → the two required boxes)
+
+Partner Center demands one box each for `runFullTrust` and `unvirtualizedResources`. Both must explain what
+breaks without the capability.
+
+### Why do you need the runFullTrust capability?
+
+```
+NovaDM is a 64-bit WPF desktop application (.NET 10) that downloads files and media. It needs
+runFullTrust because it must run as an ordinary desktop Win32 process:
+
+- It runs a background download engine with up to 16 concurrent HTTP connections per file, writing to the
+  folder the user chooses (Downloads by default) and keeping partial data across restarts.
+- It launches the bundled yt-dlp.exe and ffmpeg.exe from its own Tools folder to resolve and combine video
+  and audio streams, and reads their output and exit codes.
+- It hosts a local named-pipe server (\\.\pipe\NovaDM.Ipc, current user only) so the optional browser
+  extension can hand over a URL.
+- It shows a normal window, a tray icon and native file pickers (choose destination, open folder).
+
+None of this is possible inside the app container: the app must spawn child processes from its package
+directory, listen on a named pipe, and write to user-selected paths. It runs as the signed-in user, never
+requests elevation, and installs no services or drivers.
+```
+
+### Why do you need the unvirtualizedResources capability?
+
+```
+NovaDM registers a native messaging host so the optional browser extension (Chrome, Edge, Firefox, Opera)
+can pass a download URL to the app. Browsers resolve that host entirely outside the app container, by
+reading HKCU\Software\Google\Chrome\NativeMessagingHosts\com.novadm.nativehost (and the Microsoft\Edge and
+Mozilla\Firefox equivalents) plus a manifest file under %LOCALAPPDATA%\NovaDM\NativeHost.
+
+With MSIX file-system and registry write virtualization enabled, both the registry entry and the copied
+host land in the package's private virtual store, where no browser can see them, so native messaging fails
+for every packaged install. The manifest therefore sets FileSystemWriteVirtualization and
+RegistryWriteVirtualization to disabled and declares this capability.
+
+Unvirtualized writes are limited to:
+(a) the three native-messaging registry keys above - registration only; no other registry use;
+(b) %LOCALAPPDATA%\NovaDM, which holds the download history (SQLite), settings, diagnostics logs and the
+    copied native host and tools, so they survive Store updates.
+
+Nothing is written outside the user's own profile, no system-wide registration happens, and no other
+application's data is accessed. The host's --unregister command removes the registry entries, and the
+%LOCALAPPDATA%\NovaDM folder is deletable by the user.
+```
