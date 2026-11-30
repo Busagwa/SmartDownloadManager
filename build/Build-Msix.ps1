@@ -174,13 +174,39 @@ finally { $icon.Dispose() }
 
 Write-Host ''
 Write-Host 'Writing the package manifest...' -ForegroundColor Yellow
-$manifest = Get-Content $manifestTemplate -Raw
-$manifest = $manifest -replace 'Version="[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"', ('Version="' + $Version + '"')
-$manifest = $manifest -replace 'Publisher="[^"]*"', ('Publisher="' + $Publisher + '"')
-$manifest = $manifest -replace 'Name="NovaDM\.DownloadManager"', ('Name="' + $IdentityName + '"')
-$manifest = $manifest -replace '<PublisherDisplayName>[^<]*</PublisherDisplayName>', ('<PublisherDisplayName>' + $PublisherDisplayName + '</PublisherDisplayName>')
-[System.IO.File]::WriteAllText((Join-Path $layoutDirectory 'AppxManifest.xml'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
-Write-Host '  AppxManifest.xml written'
+# Edit the XML by attribute, never by regex: 'Version="..."' also matches 'MinVersion="..."', which
+# silently rewrote the minimum Windows version to the package version and made Partner Center reject the
+# upload with "targets Windows MinVersion <= 10.0.17134.0".
+[xml] $manifestXml = Get-Content $manifestTemplate -Raw
+$ns = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
+$ns.AddNamespace('appx', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+
+$identity = $manifestXml.SelectSingleNode('/appx:Package/appx:Identity', $ns)
+if (-not $identity) { throw 'The manifest template has no Package/Identity element.' }
+$identity.SetAttribute('Name', $IdentityName)
+$identity.SetAttribute('Publisher', $Publisher)
+$identity.SetAttribute('Version', $Version)
+
+$properties = $manifestXml.SelectSingleNode('/appx:Package/appx:Properties', $ns)
+if (-not $properties) { throw 'The manifest template has no Package/Properties element.' }
+$displayNode = $properties.SelectSingleNode('appx:PublisherDisplayName', $ns)
+if ($displayNode) { $displayNode.InnerText = $PublisherDisplayName }
+
+$writerSettings = New-Object System.Xml.XmlWriterSettings
+$writerSettings.Encoding = New-Object System.Text.UTF8Encoding($false)
+$writerSettings.Indent = $true
+$outputPath = Join-Path $layoutDirectory 'AppxManifest.xml'
+$writer = [System.Xml.XmlWriter]::Create($outputPath, $writerSettings)
+try { $manifestXml.Save($writer) } finally { $writer.Dispose() }
+
+# prove the two values that Partner Center validates
+$written = [xml](Get-Content $outputPath -Raw)
+$target = $written.Package.Dependencies.TargetDeviceFamily
+Write-Host ("  Identity : {0} / {1} / {2}" -f $written.Package.Identity.Name, $written.Package.Identity.Publisher, $written.Package.Identity.Version)
+Write-Host ("  MinVersion: {0}  (must be > 10.0.17134.0)" -f $target.MinVersion)
+if ([version]$target.MinVersion -le [version]'10.0.17134.0') {
+    throw ("The package MinVersion {0} would be rejected by Partner Center." -f $target.MinVersion)
+}
 
 $packageName = "NovaDM-$Version-x64.msix"
 $packagePath = Join-Path $distDirectory $packageName

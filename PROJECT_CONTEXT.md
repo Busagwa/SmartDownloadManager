@@ -1102,3 +1102,15 @@ powershell -ExecutionPolicy Bypass -File build\Build-Msix.ps1 `
 Verified inside the produced package: Name and Publisher match Partner Center, `runFullTrust` and
 `unvirtualizedResources` are declared, and both write virtualizations are disabled. The `.msix` is
 unsigned, which is what the Store expects.
+**Trap found on first Store upload:** the manifest patch used
+`-replace 'Version="[0-9.]+..."'`, which also matched the substring `Version="..."` inside
+`MinVersion="..."` and rewrote the minimum Windows version to the package version. Partner Center then
+rejected the upload with *"You cannot upload packages that targets Windows MinVersion <= 10.0.17134.0"*.
+The script now edits `AppxManifest.xml` as XML (set `Identity/@Name`, `@Publisher`, `@Version` and
+`Properties/PublisherDisplayName`), prints the resulting `MinVersion`, and throws if it is not above
+`10.0.17134.0`. Always rebuild through the script; never hand-patch the manifest with a regex.
+
+Store submission also needs the **Windows 10/11 Desktop** device family checked, or the product is
+unavailable to customers. The restricted-capability warning for `runFullTrust` and
+`unvirtualizedResources` is expected: approval happens during certification, and the Notes for
+certification text in `docs/store/ms-store-listing.md` answers both.
