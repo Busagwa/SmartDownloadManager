@@ -1,4 +1,8 @@
-# Final listing text (copy-paste)\r\n\r\n## Edge detailed description (>= 250 characters)
+# Final listing text (copy-paste)
+
+Used by the Microsoft Edge Add-ons, Chrome Web Store and Opera listing forms.
+
+## Detailed description (Edge requires >= 250 characters)
 
 ```text
 NovaDM Browser Integration connects your browser to the NovaDM download manager on your PC, so downloads happen in NovaDM instead of the browser.
@@ -25,8 +29,15 @@ PRIVACY
 - The download-takeover setting is stored locally in your browser.
 ```
 
-## Short description (Edge and Chrome, <= 132)
+## Short description / summary (<= 132 characters)
 
 ```text
 Adds a Download button over videos and sends downloads to the NovaDM app on your PC.
 ```
+
+## Notes
+
+- Edge, Chrome and Edge Add-ons all accept this text unchanged; Opera takes its text from the package
+  manifest (see PUBLISHING.md).
+- The GET THE APP block is essential: reviewers and users both need to know the extension alone does
+  nothing without the desktop app.
