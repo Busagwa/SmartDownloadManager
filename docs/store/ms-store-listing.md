@@ -37,6 +37,15 @@ PRIVACY
 Windows 10 (build 19041) or later, 64-bit. The installer is self-contained: no .NET runtime to install, nothing else to download.
 ```
 
+## What's new in this version
+
+First submission, so the Store says to leave it blank. If you prefer something explicit:
+
+```
+First release: segmented downloads with resume, video and audio downloads with quality selection,
+browser integration, and a diagnostics log.
+```
+
 ## Product features (the bullet list, optional but improves the page)
 
 ```
@@ -95,3 +104,34 @@ First run copies the native host, the yt-dlp/FFmpeg tools and the extension fold
 To test without the browser extension: launch NovaDM, paste any direct file URL, and the download starts
 with resume. The browser extension is separate and optional.
 ```
+## Additional information (the section further down the form)
+
+| Field | Value | Notes |
+|---|---|---|
+| **Keywords** | `download manager`, `video downloader`, `download accelerator`, `resumable download`, `media downloader`, `browser download`, `mp3 downloader` | 7 keywords, 14 words total, each well under the 40-character limit and the 21-word cap |
+| **Copyright and trademark info** | `© 2026 Busagwa. All rights reserved.` | Shown in the Store listing footer |
+| **Additional license terms** | *leave empty* | The Store's Standard Application License Terms apply; only fill this to add or change them |
+| **Developed by** | `Busagwa` | Displayed as the developer on the product page |
+
+## Store display images (the 1:1 boxes)
+
+Optional. The Store falls back to the images inside the package, which is why **300×300 is already
+populated**. Uploading the other two is cosmetic but free:
+
+| Size | File |
+|---|---|
+| 300×300 | `docs/store/artwork/store-logo-300.png` (already shown) |
+| 150×150 | `docs/store/artwork/store-tile-150.png` |
+| 71×71 | `docs/store/artwork/store-tile-71.png` |
+
+## Trailer (optional - not required to publish)
+
+The trailer adds a video block to the product page. Skipping it does not block submission.
+
+| Asset | File | Spec |
+|---|---|---|
+| Trailer | `build/dist/store/NovaDM-trailer-1920x1080.mp4` | MP4/H.264, 1920×1080, 20 s, silent AAC track, 0.2 MB |
+| Thumbnail | `build/dist/store/NovaDM-trailer-thumbnail-1920x1080.png` | PNG, 1920×1080 (required if a trailer is uploaded) |
+
+Regenerate with `build\Generate-StoreTrailer.ps1`; frames are drawn natively at 1920×1080 rather than
+upscaled from screenshots, so the text stays sharp.
