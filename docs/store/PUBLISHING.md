@@ -131,3 +131,20 @@ store packages cannot carry the manifest `key`. It is trusted by the host throug
 
 The optional "Promotional Image" tab wants exactly **300x188** -
 `docs/store/artwork/tile-opera-300x188.png` is generated for it.
+### If Opera returns "Submit error (500): Internal Server Error"
+
+That is an Opera backend failure, not a metadata problem: the same submission succeeds later. Before blaming
+the panel, confirm the package is sound - 13 entries, `manifest.json` valid JSON without a BOM, no zero-length
+entries, description within 132 characters.
+
+Recovery order that has worked:
+
+1. Reload the version page, click **Cancel changes**, then redo the metadata and **Submit changes**.
+2. Fill the optional **Service website URL** (`https://github.com/Busagwa/SmartDownloadManager`) - a 500 has
+   been observed with it empty while the rest was complete.
+3. Retry after a few hours; the failure is frequently transient.
+4. If it still fails, use the version page's **Conversation** tab to ask the moderators to reset the
+   submission - that tab exists precisely for stuck submissions.
+
+Avoid deleting the add-on to escape this: deletion is irreversible, forfeits the name, and discards the
+extension id the native host trusts.
