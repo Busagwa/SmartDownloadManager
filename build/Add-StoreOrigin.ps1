@@ -48,8 +48,29 @@ function Read-Origins {
 }
 
 if ([string]::IsNullOrWhiteSpace($HostExe)) {
-    $installed = Join-Path $env:LOCALAPPDATA 'Programs\NovaDM\NativeHost\NovaDM.NativeHost.exe'
-    if (Test-Path $installed) { $HostExe = $installed }
+    # Prefer the host the registry already points at, then the stable per-user copy that a Store (MSIX)
+    # install provisions, and only then the Inno Setup location. Picking the wrong one re-registers a host
+    # that is about to be uninstalled, which is exactly how a working setup broke after the Inno app was
+    # removed: the manifests moved into an orphaned folder while the registry followed them.
+    $registeredManifest = (Get-ItemProperty 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.novadm.nativehost' -ErrorAction SilentlyContinue).'(default)'
+    if ($registeredManifest -and (Test-Path $registeredManifest)) {
+        try {
+            $registered = (Get-Content $registeredManifest -Raw | ConvertFrom-Json).path
+            if ($registered -and (Test-Path $registered)) { $HostExe = $registered }
+        }
+        catch {
+            Write-Warning "Could not read the registered host path from $registeredManifest"
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($HostExe)) {
+        foreach ($candidate in @(
+            (Join-Path $env:LOCALAPPDATA 'NovaDM\NativeHost\NovaDM.NativeHost.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Programs\NovaDM\NativeHost\NovaDM.NativeHost.exe')
+        )) {
+            if (Test-Path $candidate) { $HostExe = $candidate; break }
+        }
+    }
 }
 
 if ($List -or [string]::IsNullOrWhiteSpace($ExtensionId)) {
