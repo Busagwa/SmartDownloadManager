@@ -1178,3 +1178,24 @@ case and runs with plain Node.
 **What still cannot be done:** a tokenized MediaSource/DASH stream delivered to an obfuscated player (and
 especially anything EME/DRM) is not downloadable by a generic sniffer. The honest UX is to say so instead
 of offering a broken file - that is the "this page cannot be captured" item on the backlog.
+---
+
+## 17. Release discipline (agreed 2026-12-02)
+
+**Every change goes on the todo list first. Nothing is shipped for a single edit.** See
+`RELEASE-DISCIPLINE.md` for the full rule; the essentials:
+
+- Batch per component: **browser extension** ships to four stores and cuts at **10 items** (next tag
+  `0.5.0`); **desktop app** ships through GitHub and the Store and cuts at **10 items** (next tag `0.9.0`).
+- Report to the user when either batch reaches ten, and whenever an item is added that is genuinely urgent.
+- Immediate ship is allowed only for: a security/privacy defect; wrong output the user keeps (corrupt or
+  junk files); something blocking a submission already in review; data loss or a startup crash.
+- "It is a small fix" is not a reason to ship.
+- Release notes are written from the queued user-visible lines, grouped Added / Changed / Fixed, at the
+  moment the batch is cut.
+- An item is only done when the package carrying it is uploaded to **every** store that lists it. Code
+  committed but not shipped stays on the list as "built, waiting".
+
+Why this exists: the project reached five distribution channels, and every extension change costs four
+uploads plus four reviews. Batching ten changes per release buys coherent release notes and a tenth of the
+review churn. The user asked for this after doing 0.4.2 → 0.4.3 → 0.4.4 in a single evening.
