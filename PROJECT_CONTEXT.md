@@ -1124,3 +1124,9 @@ certification text in `docs/store/ms-store-listing.md` answers both.
   and the button works immediately.
 - Rejected on the way there, for the record: 0.4.0 (missing `data_collection_permissions`) and 0.4.1
   (same). Version numbers on AMO are permanent once uploaded, so a fix always needs a new number.
+**Verified end-to-end from the AMO install (2026-12-02).** Installed the published 0.4.2 from
+<https://addons.mozilla.org/addon/novadm-download-assistant/>, opened
+<https://www.w3schools.com/html/html5_video.asp>, and the injected button appeared over the player; clicking
+it queued `stream.mp4` in NovaDM, which completed at 3.47 MB. No extra registration step was needed because
+the gecko GUID is permanent - unlike Chrome, Edge and Opera, which each get a store-assigned id that has to
+be added with `build\Add-StoreOrigin.ps1` after approval.
