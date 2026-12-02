@@ -71,3 +71,12 @@ entries itself with forward slashes.
 - `NovaDM: desktop_timeout` in the button text — the desktop app is not running.
 - `NovaDM: request_failed` — the app is running at a different integrity level (elevated), or the pipe was
   left in a bad state; restart the app.
+## Recently added (2026-12-02)
+
+| Script | What it does |
+|---|---|
+| `sniffer-logic-test.js` | Plain Node, no browser. Asserts URL classification: a real `.mp4` counts, an embed page does not, a query string cannot make a page look like a file, fragments are ignored, the badge caps at `9+`. Encodes the Goojara/Wootly case as a regression test. |
+| `site-probe.js` | Loads a URL in Chrome for Testing over CDP and reports every media-ish request, the iframe graph, and whether the player uses MediaSource. Use it to explain why a specific site cannot be captured. |
+
+Removed as dead weight: `_diag-sw.js`, `_diag-firefox-console.ps1`, `novadm-sniff-test.js` (superseded,
+never referenced by the docs).
