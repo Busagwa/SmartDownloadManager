@@ -66,11 +66,26 @@ if ($List -or [string]::IsNullOrWhiteSpace($ExtensionId)) {
     return
 }
 
-# Accept either a bare id or a full origin, and store the normalised origin.
+# Accept a bare id, a full origin, or a store URL, and store the normalised origin.
+# A store URL is the safest input: it can be copied straight from the dashboard, so nobody has to
+# transcribe 32 characters by eye (that mistake has already cost two debugging rounds on Edge).
 $trimmed = $ExtensionId.Trim()
-if ($trimmed -match '^chrome-extension://([0-9a-z]{32})/?$') { $id = $Matches[1] }
+$id = $null
+
+if ($trimmed -match '(?i)chrome-extension://([0-9a-z]{32})') { $id = $Matches[1] }
 elseif ($trimmed -match '^[0-9a-z]{32}$') { $id = $trimmed }
-else { throw "That does not look like an extension id: '$ExtensionId'. Expected 32 characters a-z and 0-9." }
+elseif ($trimmed -match '(?i)/detail/[^/\s]*/([0-9a-z]{32})') { $id = $Matches[1] }
+# No "last 32 characters" fallback on purpose: it once turned a mistyped 34-character id into a
+# valid-looking but wrong origin, and trusted it. An id must be exact, or parsed from a store URL.
+
+if (-not $id) {
+    $length = $trimmed.Length
+    throw ("That does not look like an extension id: '$trimmed' ({0} characters). A Chrome/Edge/Opera id is exactly 32 characters a-z and 0-9. Copy it from the dashboard with Ctrl+C rather than retyping it, or paste the store URL." -f $length)
+}
+
+if ($trimmed.Length -ne 32) {
+    Write-Host ("Parsed id {0} from the supplied text." -f $id)
+}
 
 $origin = "chrome-extension://$id/"
 $current = @(Read-Origins)
