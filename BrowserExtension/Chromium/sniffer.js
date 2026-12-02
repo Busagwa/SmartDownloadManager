@@ -18,6 +18,22 @@ const RANK_CONTAINER = 2;
 const MAX_PER_TAB = 25;
 const tabs = new Map(); // tabId -> Map(url -> { url, rank, at })
 
+// A segmented stream (HLS/DASH) fetches hundreds of chunks named like "seg-14.ts", "chunk_0031.m4s" or
+// "1080p_00042.mp4". Each is a fragment of ONE video, not a separate download, so they are ignored: the
+// manifest is the right target, and counting fragments pinned the toolbar badge at the cap ("25") on any
+// player page while telling the user nothing.
+const SEGMENT_URL = /\.(ts|m4s)(?:[?#]|$)|[\/_-](?:seg|chunk|frag|part|segment)[-_]?\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)|\/\d{3,}\.(?:mp4|m4s|ts)(?:[?#]|$)/i;
+
+function isSegment(url) {
+    return SEGMENT_URL.test(url);
+}
+
+/** The badge shows a count of what can be downloaded; two digits do not fit, so cap the display. */
+function badgeTextFor(count) {
+    if (count <= 0) return "";
+    return count > 9 ? "9+" : String(count);
+}
+
 function browserApi() {
     return typeof browser !== "undefined" ? browser : chrome;
 }
@@ -36,6 +52,7 @@ function consider(tabId, url, contentType) {
 
     const rank = rankFor(url, contentType);
     if (rank === 0) return;
+    if (isSegment(url)) return;
 
     let media = tabs.get(tabId);
     if (!media) tabs.set(tabId, (media = new Map()));
@@ -53,7 +70,7 @@ function consider(tabId, url, contentType) {
 function updateBadge(tabId) {
     const api = browserApi();
     const count = tabs.get(tabId)?.size ?? 0;
-    const text = count > 0 ? String(count) : "";
+    const text = badgeTextFor(count);
     try {
         const action = api.action ?? api.browserAction;
         action?.setBadgeText({ tabId, text });

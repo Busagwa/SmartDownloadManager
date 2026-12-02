@@ -11,6 +11,16 @@ const NOVADM_RANK_MANIFEST = 3;
 const NOVADM_RANK_CONTAINER = 2;
 const NOVADM_MAX_PER_TAB = 25;
 
+// A segmented stream fetches hundreds of chunks named like "seg-14.ts", "chunk_0031.m4s" or
+// "1080p_00042.mp4". Each is a fragment of ONE video, so counting them pinned the toolbar badge at the
+// cap ("25") on any player page. They are skipped; the manifest is the correct download target.
+const NOVADM_SEGMENT_URL = /\.(ts|m4s)(?:[?#]|$)|[\/_-](?:seg|chunk|frag|part|segment)[-_]?\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)|\/\d{3,}\.(?:mp4|m4s|ts)(?:[?#]|$)/i;
+
+function novadmBadgeTextFor(count) {
+    if (count <= 0) return "";
+    return count > 9 ? "9+" : String(count);
+}
+
 const novadmTabs = new Map();
 
 function novadmRankFor(url, contentType) {
@@ -27,7 +37,7 @@ function novadmUpdateBadge(tabId) {
 
     const count = novadmTabs.get(tabId)?.size ?? 0;
     try {
-        action.setBadgeText({ tabId, text: count > 0 ? String(count) : "" });
+        action.setBadgeText({ tabId, text: novadmBadgeTextFor(count) });
         action.setBadgeBackgroundColor?.({ tabId, color: "#1E6FD9" });
     } catch {
         // Cosmetic only.
@@ -40,6 +50,7 @@ function novadmConsider(tabId, url, contentType) {
 
     const rank = novadmRankFor(url, contentType);
     if (rank === 0) return;
+    if (NOVADM_SEGMENT_URL.test(url)) return;
 
     let media = novadmTabs.get(tabId);
     if (!media) novadmTabs.set(tabId, (media = new Map()));

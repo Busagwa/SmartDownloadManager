@@ -1130,3 +1130,26 @@ certification text in `docs/store/ms-store-listing.md` answers both.
 it queued `stream.mp4` in NovaDM, which completed at 3.47 MB. No extra registration step was needed because
 the gecko GUID is permanent - unlike Chrome, Edge and Opera, which each get a store-assigned id that has to
 be added with `build\Add-StoreOrigin.ps1` after approval.
+### Toolbar badge semantics (fixed in Firefox 0.4.3, Chromium 0.4.1)
+
+The badge counts **downloadable media found on the current tab**, not videos per se. It used to read "25"
+on any player page because segmented streams (HLS/DASH) fetch hundreds of chunks named `seg-14.ts`,
+`chunk_0031.m4s`, `1080p_00042.mp4`; each fragment was stored as its own entry, so the map hit
+`MAX_PER_TAB = 25` and the badge showed the cap. Fragments are now skipped entirely - the manifest is the
+correct target - and the display is capped at `9+` because two digits do not fit in the badge.
+
+### AMO listing icon shows the default puzzle piece (upstream bug)
+
+`manifest.json` declares PNG icons at 16/32/48/64/96/128, the files are in the signed XPI, and Firefox
+renders them in `about:addons`, but the AMO API returns the placeholder:
+
+```
+"icons": { "32": ".../addon-icons/default-32.png", "64": ".../default-64.png", "128": ".../default-128.png" }
+icon_url:  https://addons.mozilla.org/static-server/img/addon-icons/default-64.png
+```
+
+This is an AMO-side extraction failure, reported by other developers with the identical symptom
+(<https://discourse.mozilla.org/t/listing-icon-stays-as-default-placeholder-after-approval-always-translate-1-1-5-1-1-9/149606>).
+0.4.3 adds 64 and 96 px slots in case the extractor wants them; if the icon is still default after that
+version is approved, the next step is AMO support with the API output above, since only they can regenerate
+an add-on's icon blob.
