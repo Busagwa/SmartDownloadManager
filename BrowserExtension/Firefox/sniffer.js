@@ -14,7 +14,7 @@ const NOVADM_MAX_PER_TAB = 25;
 // A segmented stream fetches hundreds of chunks named like "seg-14.ts", "chunk_0031.m4s" or
 // "1080p_00042.mp4". Each is a fragment of ONE video, so counting them pinned the toolbar badge at the
 // cap ("25") on any player page. They are skipped; the manifest is the correct download target.
-const NOVADM_SEGMENT_URL = /\.(ts|m4s)(?:[?#]|$)|[\/_-](?:seg|chunk|frag|part|segment)[-_]?\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)|\/\d{3,}\.(?:mp4|m4s|ts)(?:[?#]|$)/i;
+const NOVADM_SEGMENT_URL = /\.(ts|m4s)(?:[?#]|$)|[\/_-](?:seg|chunk|frag|part|segment)[-_]?\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)|\/\d{3,}\.(?:mp4|m4s|ts)(?:[?#]|$)|\/\d{3,4}p[_-]\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)/i;
 
 function novadmBadgeTextFor(count) {
     if (count <= 0) return "";
@@ -23,11 +23,30 @@ function novadmBadgeTextFor(count) {
 
 const novadmTabs = new Map();
 
+// Path without query or fragment. Matching an extension against the whole URL let an embed URL like
+// ".../e/<token>/4762375476/18GFEEE4?file=movie.mp4" count as a video, so NovaDM downloaded a 1.5 KB
+// HTML page named "18GFEEE4".
+function novadmPathOf(url) {
+    try {
+        return new URL(url).pathname;
+    }
+    catch {
+        return url.split(/[?#]/)[0];
+    }
+}
+
+// A cross-origin player iframe is a Document; offering that page is always wrong.
+const NOVADM_NON_MEDIA_TYPES = new Set([
+    "main_frame", "sub_frame", "document", "stylesheet", "script", "image", "font", "ping", "beacon", "csp_report",
+]);
+
 function novadmRankFor(url, contentType) {
     if (typeof contentType === "string" && NOVADM_HLS_OR_DASH_TYPE.test(contentType)) return NOVADM_RANK_MANIFEST;
     if (typeof contentType === "string" && NOVADM_MEDIA_TYPE.test(contentType)) return NOVADM_RANK_CONTAINER;
-    if (/\.(m3u8|mpd)(?:[?#]|$)/i.test(url)) return NOVADM_RANK_MANIFEST;
-    if (NOVADM_MEDIA_EXTENSION.test(url)) return NOVADM_RANK_CONTAINER;
+
+    const path = novadmPathOf(url);
+    if (/\.(m3u8|mpd)$/i.test(path)) return NOVADM_RANK_MANIFEST;
+    if (NOVADM_MEDIA_EXTENSION.test(path)) return NOVADM_RANK_CONTAINER;
     return 0;
 }
 
@@ -44,9 +63,11 @@ function novadmUpdateBadge(tabId) {
     }
 }
 
-function novadmConsider(tabId, url, contentType) {
+function novadmConsider(tabId, url, contentType, resourceType) {
     if (typeof tabId !== "number" || tabId < 0) return;
     if (typeof url !== "string" || !/^https?:/i.test(url)) return;
+    if (resourceType && NOVADM_NON_MEDIA_TYPES.has(resourceType)) return;
+    if (typeof contentType === "string" && /^text\/|json|javascript/i.test(contentType) && !NOVADM_MEDIA_EXTENSION.test(novadmPathOf(url))) return;
 
     const rank = novadmRankFor(url, contentType);
     if (rank === 0) return;
@@ -71,14 +92,14 @@ function novadmRegisterSniffer() {
     };
 
     browser.webRequest.onBeforeRequest.addListener(
-        (details) => novadmConsider(details.tabId, details.url),
+        (details) => novadmConsider(details.tabId, details.url, null, details.type),
         filter);
 
     browser.webRequest.onHeadersReceived.addListener(
         (details) => {
             const headers = details.responseHeaders ?? [];
             const contentType = headers.find((h) => h.name.toLowerCase() === "content-type")?.value;
-            novadmConsider(details.tabId, details.url, contentType);
+            novadmConsider(details.tabId, details.url, contentType, details.type);
         },
         filter,
         ["responseHeaders"]);

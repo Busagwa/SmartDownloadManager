@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Builds store-ready zip packages of the browser extension.
 
@@ -192,7 +192,7 @@ $firefoxManifest = Get-Content (Join-Path $RepositoryRoot 'BrowserExtension\Fire
 $version = $chromiumManifest.version
 # Opera will not accept a replacement package at a version it already has, so its package carries its own
 # number. The add-on identity is unaffected.
-$operaVersion = '0.4.3'
+$operaVersion = '0.4.4'
 $firefoxVersion = $firefoxManifest.version
 
 Write-Host 'Packaging the browser extension'

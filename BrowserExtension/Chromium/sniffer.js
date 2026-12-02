@@ -22,11 +22,33 @@ const tabs = new Map(); // tabId -> Map(url -> { url, rank, at })
 // "1080p_00042.mp4". Each is a fragment of ONE video, not a separate download, so they are ignored: the
 // manifest is the right target, and counting fragments pinned the toolbar badge at the cap ("25") on any
 // player page while telling the user nothing.
-const SEGMENT_URL = /\.(ts|m4s)(?:[?#]|$)|[\/_-](?:seg|chunk|frag|part|segment)[-_]?\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)|\/\d{3,}\.(?:mp4|m4s|ts)(?:[?#]|$)/i;
+const SEGMENT_URL = /\.(ts|m4s)(?:[?#]|$)|[\/_-](?:seg|chunk|frag|part|segment)[-_]?\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)|\/\d{3,}\.(?:mp4|m4s|ts)(?:[?#]|$)|\/\d{3,4}p[_-]\d+\.(?:mp4|m4s|ts|aac|m4a)(?:[?#]|$)/i;
 
 function isSegment(url) {
     return SEGMENT_URL.test(url);
 }
+
+/**
+ * The path without query or fragment. Extension matching must use this: an embed URL such as
+ * ".../e/<token>/4762375476/18GFEEE4?file=movie.mp4" matched on the query string and got offered as a
+ * video, so NovaDM downloaded a 1.5 KB HTML page under the name "18GFEEE4".
+ */
+function pathOf(url) {
+    try {
+        return new URL(url).pathname;
+    }
+    catch {
+        return url.split(/[?#]/)[0];
+    }
+}
+
+/**
+ * Requests that can never be the media itself. A cross-origin player iframe (Wootly, Voe, Doodstream and
+ * friends) is served as a Document; offering that page is always wrong.
+ */
+const NON_MEDIA_RESOURCE_TYPES = new Set([
+    "main_frame", "sub_frame", "document", "stylesheet", "script", "image", "font", "ping", "manifest", "csp_report",
+]);
 
 /** The badge shows a count of what can be downloaded; two digits do not fit, so cap the display. */
 function badgeTextFor(count) {
@@ -41,14 +63,19 @@ function browserApi() {
 function rankFor(url, contentType) {
     if (typeof contentType === "string" && HLS_OR_DASH_TYPE.test(contentType)) return RANK_MANIFEST;
     if (typeof contentType === "string" && MEDIA_TYPE.test(contentType)) return RANK_CONTAINER;
-    if (/\.(m3u8|mpd)(?:[?#]|$)/i.test(url)) return RANK_MANIFEST;
-    if (MEDIA_EXTENSION.test(url)) return RANK_CONTAINER;
+
+    // Path only: a query string must never make a page look like a media file.
+    const path = pathOf(url);
+    if (/\.(m3u8|mpd)$/i.test(path)) return RANK_MANIFEST;
+    if (MEDIA_EXTENSION.test(path)) return RANK_CONTAINER;
     return 0;
 }
 
-function consider(tabId, url, contentType) {
+function consider(tabId, url, contentType, resourceType) {
     if (typeof tabId !== "number" || tabId < 0) return;
     if (typeof url !== "string" || !/^https?:/i.test(url)) return;
+    if (resourceType && NON_MEDIA_RESOURCE_TYPES.has(resourceType)) return;
+    if (typeof contentType === "string" && /^text\/|json|javascript/i.test(contentType) && !MEDIA_EXTENSION.test(pathOf(url))) return;
 
     const rank = rankFor(url, contentType);
     if (rank === 0) return;
@@ -96,7 +123,7 @@ export function registerSniffer() {
         (details) => {
             const headers = details.responseHeaders ?? [];
             const contentType = headers.find((h) => h.name.toLowerCase() === "content-type")?.value;
-            consider(details.tabId, details.url, contentType);
+            consider(details.tabId, details.url, contentType, details.type);
         },
         filter,
         ["responseHeaders"]);

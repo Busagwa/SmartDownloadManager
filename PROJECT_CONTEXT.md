@@ -1153,3 +1153,28 @@ This is an AMO-side extraction failure, reported by other developers with the id
 0.4.3 adds 64 and 96 px slots in case the extractor wants them; if the icon is still default after that
 version is approved, the next step is AMO support with the API output above, since only they can regenerate
 an add-on's icon blob.
+### Obfuscated embed players: why a page looks like it has a video but offers none (Firefox 0.4.4, Chromium 0.4.2)
+
+Site pattern (Goojara, and the same shape as many others): the watch page contains **no `<video>` element at
+all**, only a cross-origin iframe such as
+`https://web.wootly.ch/e/<token>/<expiry>/<id>/18GFEEE4`. Loaded directly, that URL returns `text/html`,
+one obfuscated script (`netmin.js`), and **no media request whatsoever** - the player builds its stream at
+runtime (MediaSource), after a gesture and presumably with a signed URL. There is nothing to sniff until it
+plays, and possibly nothing usable afterwards.
+
+Two NovaDM bugs made this worse:
+
+1. The embed URL was offered as if it were the video, so NovaDM downloaded a 1.5 KB HTML page named after
+   the last path segment (`18GFEE4`). Extension matching ran against the **whole** URL, so a `.mp4` in a
+   query string counted.
+2. There was no resource-type filter, so `Document`/`sub_frame` responses could be candidates at all.
+
+Fixed in both sniffers: extension matching uses **path only** (query and fragment stripped), `main_frame`,
+`sub_frame`, `document`, `stylesheet`, `script`, `image`, `font`, `ping`, `manifest` and `csp_report` are
+never candidates, and a `text/*`, JSON or JavaScript response is rejected unless its path is a media
+extension. Covered by `build\verify\sniffer-logic-test.js`, which encodes the Goojara URL as a regression
+case and runs with plain Node.
+
+**What still cannot be done:** a tokenized MediaSource/DASH stream delivered to an obfuscated player (and
+especially anything EME/DRM) is not downloadable by a generic sniffer. The honest UX is to say so instead
+of offering a broken file - that is the "this page cannot be captured" item on the backlog.
