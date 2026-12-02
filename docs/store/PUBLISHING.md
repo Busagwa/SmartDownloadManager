@@ -75,7 +75,7 @@ The extension listing does not make the installer trusted. For the `.exe`:
 |---|---|---|
 | **Microsoft Edge Add-ons** | **Published** 2026-11-28 | CRX ID `jnhbajgddgkieijjkckialhifdofobia`, Store ID `0RDCKC00XFN0` |
 | **Opera add-ons** | Uploaded 2026-11-30, awaiting moderation | ID `ofdgbdjehpibjkofkfmdhfkpacpgifgl` (auto-publishing enabled) |
-| **Firefox AMO** | Version 0.4.2 submitted 2026-11-29, in review | gecko id `novadm@users.noreply.github.com` |
+| **Firefox AMO** | **Published** 2026-12-02, version 0.4.2 | <https://addons.mozilla.org/addon/novadm-download-assistant/> - gecko id `novadm@users.noreply.github.com` |
 
 Store page: <https://microsoftedge.microsoft.com/addons/detail/jnhbajgddgkieijjkckialhifdofobia>
 

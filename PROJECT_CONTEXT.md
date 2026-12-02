@@ -1114,3 +1114,13 @@ Store submission also needs the **Windows 10/11 Desktop** device family checked,
 unavailable to customers. The restricted-capability warning for `runFullTrust` and
 `unvirtualizedResources` is expected: approval happens during certification, and the Notes for
 certification text in `docs/store/ms-store-listing.md` answers both.
+### Firefox AMO is live (2026-12-02)
+
+- Listing: <https://addons.mozilla.org/addon/novadm-download-assistant/>
+- Version **0.4.2**, GUID `novadm@users.noreply.github.com`, status `public`
+- Approved by Mozilla's automated screening without a manual-review round; the email notes that a human
+  reviewer may still look at the version later.
+- The GUID is what the native host trusts, so no further registration step was needed - install from AMO
+  and the button works immediately.
+- Rejected on the way there, for the record: 0.4.0 (missing `data_collection_permissions`) and 0.4.1
+  (same). Version numbers on AMO are permanent once uploaded, so a fix always needs a new number.
