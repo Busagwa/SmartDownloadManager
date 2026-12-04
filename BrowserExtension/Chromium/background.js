@@ -7,7 +7,7 @@ import {
     setTakeover,
     takeDownload
 } from "./downloadInterception.js";
-import { bestFor, getDetected, registerSniffer } from "./sniffer.js";
+import { bestFor, getDetected, getPageState, notePageShape, noteVideoElements, registerSniffer } from "./sniffer.js";
 
 registerSniffer();
 void registerDownloadObservation();
@@ -100,6 +100,28 @@ async function downloadFor(url, referer) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender?.tab?.id;
+
+    // The content script reports the <video> elements it can see, and whether the page embeds a player
+    // iframe. Elements rank above anything merely observed on the wire.
+    if (message?.type === "novadm-video-elements") {
+        const tabId = sender?.tab?.id;
+        if (typeof tabId === "number") {
+            noteVideoElements(tabId, message.elements);
+            if (typeof message.hasIframe === "boolean") notePageShape(tabId, { hasIframe: message.hasIframe });
+        }
+        sendResponse({ ok: true });
+        return false;
+    }
+
+    if (message?.type === "novadm-page-state") {
+        // The popup has no sender.tab, so it passes the tab id it already looked up. Keeping this
+        // synchronous matters: an async listener returns before sendResponse and closes the channel.
+        const tabId = typeof message.tabId === "number" ? message.tabId : sender?.tab?.id;
+        sendResponse(typeof tabId === "number"
+            ? getPageState(tabId)
+            : { hasVideoElement: false, hasBlobOnly: false, hasIframe: false });
+        return false;
+    }
 
     if (message?.type === "novadm-capture") {
         // Sent by the in-page overlay when the user clicks the button.

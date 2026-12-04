@@ -210,3 +210,42 @@
 
     mark("loaded");
 })();
+
+// ---------------------------------------------------------------- page report
+// Tells the background what this page actually contains: the <video> elements a person can see, and whether
+// a cross-origin player iframe is embedded. The element information outranks anything sniffed from the
+// network (ads are requests too), and the page shape is what lets the popup say "this page cannot be
+// captured" instead of silently finding nothing.
+(() => {
+    let lastSignature = "";
+
+    function reportPage() {
+        if (!document.body) return;
+
+        const elements = [];
+        for (const video of document.querySelectorAll("video")) {
+            const rect = video.getBoundingClientRect();
+            elements.push({
+                src: video.currentSrc || video.src || "",
+                width: video.videoWidth || Math.round(rect.width),
+                height: video.videoHeight || Math.round(rect.height),
+                duration: Number.isFinite(video.duration) ? video.duration : null
+            });
+        }
+
+        const hasIframe = !!document.querySelector('iframe[src*="embed"], iframe[src*="player"], iframe[src]');
+        const signature = elements.map((e) => `${e.src}|${e.width}x${e.height}`).join(";") + `|${hasIframe}`;
+        if (signature === lastSignature) return;
+        lastSignature = signature;
+
+        try {
+            api().runtime.sendMessage({ type: "novadm-video-elements", elements, hasIframe });
+        } catch {
+            // The extension was reloaded or the page is going away; nothing to do.
+        }
+    }
+
+    reportPage();
+    setInterval(reportPage, 3000);
+    document.addEventListener("DOMContentLoaded", reportPage);
+})();

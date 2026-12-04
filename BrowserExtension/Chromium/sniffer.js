@@ -11,12 +11,34 @@ const MEDIA_EXTENSION = /\.(m3u8|mpd|mp4|m4v|webm|mkv|mov|flv|mp3|m4a)(?:[?#]|$)
 const HLS_OR_DASH_TYPE = /mpegurl|dash\+xml/i;
 const MEDIA_TYPE = /^(?:video|audio)\//i;
 
-/** HLS/DASH manifests are the best target: one URL, whole title, no fragment concatenation. */
+/**
+ * Best target first. A URL that a <video> element is actually playing beats anything merely observed in
+ * the network, because ads and pre-rolls are also "media requests" while the element is what the user sees.
+ */
+const RANK_ELEMENT = 4;
+/** HLS/DASH manifests are the next best target: one URL, whole title, no fragment concatenation. */
 const RANK_MANIFEST = 3;
 const RANK_CONTAINER = 2;
 
 const MAX_PER_TAB = 25;
-const tabs = new Map(); // tabId -> Map(url -> { url, rank, at })
+const tabs = new Map(); // tabId -> Map(key -> { url, rank, at })
+// What the page looks like from the content script's point of view: used to explain "nothing to capture"
+// instead of silently doing nothing on an obfuscated or DRM player.
+const pageStates = new Map(); // tabId -> { hasVideoElement, hasBlobOnly, hasIframe }
+
+/**
+ * Dedupe key: origin + path, ignoring the query string. Signed CDN URLs carry a different token on every
+ * request, so keying on the full URL stored the same video five times and listed it five times.
+ */
+function keyFor(url) {
+    try {
+        const parsed = new URL(url);
+        return parsed.origin + parsed.pathname;
+    }
+    catch {
+        return url;
+    }
+}
 
 // A segmented stream (HLS/DASH) fetches hundreds of chunks named like "seg-14.ts", "chunk_0031.m4s" or
 // "1080p_00042.mp4". Each is a fragment of ONE video, not a separate download, so they are ignored: the
@@ -84,11 +106,13 @@ function consider(tabId, url, contentType, resourceType) {
     let media = tabs.get(tabId);
     if (!media) tabs.set(tabId, (media = new Map()));
 
-    // Re-seeing a URL with a better rank (headers arriving after the request) upgrades the entry.
-    const previous = media.get(url);
+    // Re-seeing the same media with a better rank (headers arriving after the request, or the element
+    // playing what we only sniffed) upgrades the entry instead of adding a duplicate.
+    const key = keyFor(url);
+    const previous = media.get(key);
     if (previous && previous.rank >= rank) return;
 
-    media.set(url, { url, rank, at: Date.now() });
+    media.set(key, { url, rank, at: Date.now() });
     while (media.size > MAX_PER_TAB) media.delete(media.keys().next().value);
 
     updateBadge(tabId);
@@ -132,6 +156,7 @@ export function registerSniffer() {
     api.tabs.onUpdated.addListener((tabId, changeInfo) => {
         if (changeInfo.status === "loading") {
             tabs.delete(tabId);
+            pageStates.delete(tabId);
             updateBadge(tabId);
         }
     });
@@ -146,7 +171,7 @@ export function getDetected(tabId) {
 
     return [...media.values()]
         .sort((a, b) => (b.rank - a.rank) || (b.at - a.at))
-        .map(({ url, rank }) => ({ url, kind: rank === RANK_MANIFEST ? "stream" : "file" }));
+        .map(({ url, rank, at }) => ({ url, at, kind: kindFor(rank) }));
 }
 
 /** The URL to hand to NovaDM for this tab, or null when nothing was detected. */
@@ -156,7 +181,71 @@ export function bestFor(tabId) {
 
 export function forget(tabId) {
     tabs.delete(tabId);
+    pageStates.delete(tabId);
     updateBadge(tabId);
+}
+
+function kindFor(rank) {
+    if (rank >= RANK_ELEMENT) return "video";
+    if (rank === RANK_MANIFEST) return "stream";
+    return "file";
+}
+
+/**
+ * Called with what the content script found in the page. A <video> element that is actually playing is the
+ * strongest signal we can get: it is the thing the user is looking at, whatever the network looked like.
+ *
+ * blob: sources are MediaSource streams - the element is real but there is no URL to download. They are
+ * recorded as page state so the popup can explain why nothing can be offered, instead of pretending the
+ * page has no video.
+ */
+export function noteVideoElements(tabId, elements) {
+    if (typeof tabId !== "number" || tabId < 0 || !Array.isArray(elements)) return;
+
+    const state = pageStates.get(tabId) ?? { hasVideoElement: false, hasBlobOnly: false, hasIframe: false };
+    pageStates.set(tabId, state);
+
+    for (const element of elements) {
+        if (!element || typeof element !== "object") continue;
+        const src = typeof element.src === "string" ? element.src : "";
+        const isBlob = src.startsWith("blob:");
+        const plausible = (element.width ?? 0) >= 200 && (element.height ?? 0) >= 120;
+        const longEnough = !Number.isFinite(element.duration) || !(element.duration > 0) || element.duration >= 5;
+
+        state.hasVideoElement = true;
+        if (isBlob) {
+            if (plausible && longEnough) state.hasBlobOnly = true;
+            continue;
+        }
+        if (!/^https?:/i.test(src) || !plausible || !longEnough) continue;
+
+        // A tiny or very short element is almost always an autoplaying ad: record it, but without the
+        // element rank, so it cannot outrank the real feature.
+        const bonus = element.duration >= 30 || element.width >= 640;
+        let media = tabs.get(tabId);
+        if (!media) tabs.set(tabId, (media = new Map()));
+        const key = keyFor(src);
+        const previous = media.get(key);
+        const rank = bonus ? RANK_ELEMENT : RANK_CONTAINER;
+        if (previous && previous.rank >= rank) continue;
+        media.set(key, { url: src, rank, at: Date.now() });
+        while (media.size > MAX_PER_TAB) media.delete(media.keys().next().value);
+    }
+
+    updateBadge(tabId);
+}
+
+/** What the popup needs to explain a page it cannot capture. */
+export function getPageState(tabId) {
+    return pageStates.get(tabId) ?? { hasVideoElement: false, hasBlobOnly: false, hasIframe: false };
+}
+
+/** The content script reports whether the page embeds a cross-origin player iframe. */
+export function notePageShape(tabId, shape) {
+    if (typeof tabId !== "number" || tabId < 0) return;
+    const state = pageStates.get(tabId) ?? { hasVideoElement: false, hasBlobOnly: false, hasIframe: false };
+    if (shape && typeof shape.hasIframe === "boolean") state.hasIframe = shape.hasIframe;
+    pageStates.set(tabId, state);
 }
 
 // Diagnostics hook for build\verify: dynamic import() is disallowed inside a service worker, so the

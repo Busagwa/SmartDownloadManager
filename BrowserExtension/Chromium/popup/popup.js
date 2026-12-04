@@ -47,12 +47,24 @@ async function loadDetected() {
 
     detected.replaceChildren();
     if (!items?.length) {
-        detected.textContent = "Nothing detected yet. Start the video, then reopen this popup.";
+        // Say why, instead of "nothing detected": an obfuscated or DRM player exposes no download target,
+        // and a MediaSource stream is real but has no URL anyone can fetch outside the player.
+        const shape = (await chrome.runtime.sendMessage({ type: "novadm-page-state", tabId: tab?.id })) ?? {};
+        if (shape.hasBlobOnly) {
+            detected.textContent = "This player streams through MediaSource, so there is no file URL to hand over. Try playing it, then use the toolbar button again.";
+        }
+        else if (shape.hasIframe) {
+            detected.textContent = "The video is inside an embedded player that does not expose a download link. NovaDM cannot capture this page.";
+        }
+        else {
+            detected.textContent = "Nothing detected yet. Start the video, then reopen this popup.";
+        }
         return;
     }
 
     for (const item of items.slice(0, 8)) {
-        const element = row((item.kind === "stream" ? "Stream: " : "File: ") + shorten(item.url));
+        const label = item.kind === "video" ? "Video: " : item.kind === "stream" ? "Stream: " : "File: ";
+        const element = row(label + shorten(item.url));
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = "Send to NovaDM";

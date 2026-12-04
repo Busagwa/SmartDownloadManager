@@ -79,3 +79,13 @@ console.log('');
 if (failures === 0) { console.log('RESULT: PASS'); process.exit(0); }
 console.log(`RESULT: FAIL (${failures} check(s))`);
 process.exit(1);
+console.log('\ndedupe and element ranking');
+nb: {
+  // The same CDN path with two different signed tokens is one video, not two.
+  const before = sandbox.novadmGetDetected(11).length;
+  sandbox.novadmConsider(11, 'https://cdn.example/movie.mp4?token=aaa', null, 'media');
+  sandbox.novadmConsider(11, 'https://cdn.example/movie.mp4?token=bbb', null, 'media');
+  const after = sandbox.novadmGetDetected(11).length;
+  if (after - before !== 1) { failures++; console.log(`  [FAIL] dedupe by path (added ${after - before})`); }
+  else console.log('  [PASS] dedupe by path');
+}
