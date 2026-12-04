@@ -37,8 +37,16 @@ public sealed class PipeRequestDispatcher
             NovaDM.Services.AppLog.Error(
                 $"IPC {request?.MessageType.ToString() ?? "unknown"} failed.",
                 ex);
+
+            // Two exception types carry a message written for the person, not for a log: "that link is a
+            // web page, not a file" and the HTTP status explanations. Those are safe to pass on - they
+            // describe the user's own request and reveal nothing about the machine.
+            string reason = ex is NovaDM.Engine.NotAFileException or NovaDM.Engine.DownloadHttpException
+                ? ex.Message
+                : "The IPC request could not be completed.";
+
             return PipeMessageSerializer.SerializeResponse(
-                PipeResponse.Failed(request?.RequestId ?? Guid.Empty, "request_failed", "The IPC request could not be completed."));
+                PipeResponse.Failed(request?.RequestId ?? Guid.Empty, "request_failed", reason));
         }
     }
 
