@@ -1308,3 +1308,15 @@ Results:
 **APP 2 was re-scoped by measurement.** The backlog said the `-J` payload could reach 30 MB; measuring the
 bundled yt-dlp showed 8 KB (generic page) and 152 KB (YouTube, 53 formats). The real cost is latency, 8-13 s
 per probe, so the fix is a 10-minute cache of probe results rather than a smaller payload.
+### APP 7 was already implemented; APP 6 added and verified (2026-12-05)
+
+- **APP 7 (per-download connections)** already existed: `AddDownloadWindow` offers 1/2/4/8/16, the choice is
+  passed as `Segments`, `DownloadManager.AddAsync` clamps it to `MaxSegments`, and the default persists as
+  `default_segments`. The backlog item was stale - check before building.
+- **APP 6 (duplicates)** is new: `AddAsync` refuses a URL that is already in the list (anything not in Error)
+  and throws `DuplicateDownloadException`, whose message is passed through the IPC reason channel
+  ("Already in the list: mov_bbb.mp4 (Paused) in ..."). Verified with `--selftest-duplicate`: first add
+  accepted, second rejected.
+- **Headless mode** was required for that test: `RunOnUi` marshals to the WPF dispatcher, and a self-test
+  blocking the UI thread deadlocked waiting for itself. `DownloadManager.Headless` now runs UI callbacks
+  inline.

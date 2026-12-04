@@ -1,4 +1,4 @@
-﻿using NovaDM.Data;
+using NovaDM.Data;
 using NovaDM.Helpers;
 using NovaDM.Models;
 using System;
@@ -46,6 +46,12 @@ public sealed class DownloadManager
         lock (_gate) _items.Add(item);
         RunOnUi(() => Downloads.Add(item));
     }
+
+    /// <summary>
+    /// Set by the headless self-tests. Without it, RunOnUi marshals to the WPF dispatcher, and a caller that
+    /// is blocking the UI thread (as a command-line self-test must) would deadlock waiting for itself.
+    /// </summary>
+    public bool Headless { get; init; }
 
     public int MaxConcurrentDownloads { get; set; } = 3;
     public int DefaultSegments { get; set; } = 8;
@@ -132,6 +138,18 @@ public sealed class DownloadManager
         if (!Uri.TryCreate(request.Url?.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             throw new ArgumentException("Only http:// and https:// links are supported.", nameof(request));
+
+        // One link, one entry. Retrying a finished download, or clicking the browser button twice, used to
+        // create a second item and a "file (1).ext" copy on disk.
+        lock (_gate)
+        {
+            DownloadItem? existing = _items.FirstOrDefault(i =>
+                !string.Equals(i.Status.ToString(), "Error", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(i.Url, uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase));
+
+            if (existing is not null)
+                throw new DuplicateDownloadException(existing.FileName, existing.Status.ToString(), existing.SaveDirectory);
+        }
 
         var item = new DownloadItem
         {
@@ -311,8 +329,10 @@ public sealed class DownloadManager
     private void Persist(DownloadItem item) =>
         _ = Task.Run(async () => { try { await _repo.SaveAsync(item); } catch { } });
 
-    private static void RunOnUi(Action action)
+    private void RunOnUi(Action action)
     {
+        if (Headless) { action(); return; }
+
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess()) action();
         else dispatcher.Invoke(action);

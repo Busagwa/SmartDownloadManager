@@ -25,6 +25,7 @@ public static class SelfTest
 {
     private const string Switch = "--selftest-url";
     private const string MediaSwitch = "--selftest-media";
+    private const string DuplicateSwitch = "--selftest-duplicate";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -53,14 +54,81 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null) return false;
+        string? duplicateUrl = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals(DuplicateSwitch, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                duplicateUrl = args[i + 1];
+                break;
+            }
+        }
+
+        if (url is null && mediaUrl is null && duplicateUrl is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (duplicateUrl is not null)
+        {
+            exitCode = Task.Run(() => RunDuplicateCheckAsync(duplicateUrl)).GetAwaiter().GetResult();
+            return true;
+        }
+
         exitCode = mediaUrl is not null
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Adds the same link twice into a throwaway database. The second add must be refused; without that rule
+    /// the file is downloaded twice and saved as "name (1).ext".
+    /// </summary>
+    private static async Task<int> RunDuplicateCheckAsync(string url)
+    {
+        var result = new Dictionary<string, object?> { ["url"] = url };
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "selftest.db"));
+            await repository.InitializeAsync().ConfigureAwait(false);
+            var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
+
+            var request = new AddDownloadRequest(url) { StartImmediately = false };
+            await manager.AddAsync(request).ConfigureAwait(false);
+
+            result["firstAdd"] = "accepted";
+            try
+            {
+                await manager.AddAsync(request).ConfigureAwait(false);
+                result["secondAdd"] = "accepted (WRONG - duplicate allowed)";
+                result["duplicateRejected"] = false;
+                Write(result);
+                return 3;
+            }
+            catch (DuplicateDownloadException ex)
+            {
+                result["secondAdd"] = "rejected";
+                result["duplicateRejected"] = true;
+                result["reason"] = ex.Message;
+                Write(result);
+                return 0;
+            }
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

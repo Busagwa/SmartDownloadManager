@@ -47,6 +47,7 @@ public sealed class PipeRequestDispatcher
                 NovaDM.Engine.NotAFileException => ex.Message,
                 NovaDM.Engine.DownloadHttpException => ex.Message,
                 NovaDM.Media.MediaToolException => Trim(ex.Message, 300),
+                NovaDM.Engine.DuplicateDownloadException => ex.Message,
                 _ => "The IPC request could not be completed."
             };
 
