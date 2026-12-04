@@ -70,6 +70,48 @@ public partial class SettingsWindow : FluentWindow
         if (dialog.ShowDialog(this) == true) box.Text = dialog.FolderName;
     }
 
+    private async void ExportList_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export download list",
+            Filter = "NovaDM list (*.json)|*.json",
+            FileName = "novadm-downloads.json"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            int count = await _coordinator.ExportListAsync(dialog.FileName);
+            ListStatus.Text = $"Exported {count} item(s).";
+        }
+        catch (Exception ex)
+        {
+            ListStatus.Text = "Export failed: " + ex.Message;
+        }
+    }
+
+    private async void ImportList_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import download list",
+            Filter = "NovaDM list (*.json)|*.json",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            (int added, int skipped) = await _coordinator.ImportListAsync(dialog.FileName);
+            ListStatus.Text = $"Imported {added} item(s), skipped {skipped} already present.";
+        }
+        catch (Exception ex)
+        {
+            ListStatus.Text = "Import failed: " + ex.Message;
+        }
+    }
+
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog

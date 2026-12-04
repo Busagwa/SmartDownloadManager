@@ -263,6 +263,83 @@ public sealed class DownloadManager
         RunOnUi(() => Downloads.Remove(item));
     }
 
+    // ------------------------------------------------------------ list backup
+    /// <summary>Writes the list to JSON so it survives a reinstall or moves to another PC.</summary>
+    public async Task<int> ExportListAsync(string path, CancellationToken ct = default)
+    {
+        List<DownloadItem> items;
+        lock (_gate) items = _items.ToList();
+
+        var snapshot = items.Select(i => new
+        {
+            url = i.Url,
+            fileName = i.FileName,
+            saveDirectory = i.SaveDirectory,
+            totalBytes = i.TotalBytes,
+            status = i.Status.ToString(),
+            dateAdded = i.DateAdded,
+            dateCompleted = i.DateCompleted
+        }).ToList();
+
+        string json = System.Text.Json.JsonSerializer.Serialize(snapshot, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        await File.WriteAllTextAsync(path, json, ct).ConfigureAwait(false);
+        return snapshot.Count;
+    }
+
+    /// <summary>
+    /// Reads a list produced by ExportListAsync and adds the entries that are not already present, paused.
+    /// Import never starts anything: the user decides what to download again.
+    /// </summary>
+    public async Task<(int Added, int Skipped)> ImportListAsync(string path, CancellationToken ct = default)
+    {
+        string json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
+        // Case-insensitive on purpose: the exported file uses the anonymous type's own casing, and a hand-edited
+        // backup should not be rejected just because someone wrote "Url" or "url".
+        var options = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var entries = System.Text.Json.JsonSerializer.Deserialize<List<ImportedEntry>>(json, options) ?? new();
+        int added = 0, skipped = 0;
+
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Url)) { skipped++; continue; }
+
+            bool exists;
+            lock (_gate)
+            {
+                exists = _items.Any(i => string.Equals(i.Url, entry.Url, StringComparison.OrdinalIgnoreCase));
+            }
+            if (exists) { skipped++; continue; }
+
+            var item = new DownloadItem
+            {
+                Url = entry.Url,
+                FileName = string.IsNullOrWhiteSpace(entry.FileName) ? "download" : entry.FileName,
+                SaveDirectory = string.IsNullOrWhiteSpace(entry.SaveDirectory) ? DefaultDirectory : entry.SaveDirectory,
+                TotalBytes = entry.TotalBytes,
+                DateAdded = entry.DateAdded == default ? DateTime.UtcNow : entry.DateAdded,
+                MaxSegments = DefaultSegments,
+                Status = DownloadStatus.Paused
+            };
+
+            item.Id = await _repo.InsertAsync(item).ConfigureAwait(false);
+            lock (_gate) _items.Add(item);
+            RunOnUi(() => Downloads.Add(item));
+            added++;
+        }
+
+        return (added, skipped);
+    }
+
+    /// <summary>Shape of one exported row. Kept flat so an older or newer file still parses.</summary>
+    private sealed class ImportedEntry
+    {
+        public string Url { get; set; } = "";
+        public string? FileName { get; set; }
+        public string? SaveDirectory { get; set; }
+        public long TotalBytes { get; set; } = -1;
+        public DateTime DateAdded { get; set; }
+    }
+
     public async Task SaveSettingsAsync()
     {
         await _repo.SetSettingAsync("speed_limit", SpeedLimitBytesPerSecond.ToString());

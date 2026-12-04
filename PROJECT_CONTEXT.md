@@ -1337,3 +1337,17 @@ mp4GoesTo : ...\videos
 zipGoesTo : ...\general
 ok        : true
 ```
+### APP 9: download-list backup (2026-12-05)
+
+`DownloadManager.ExportListAsync` writes a flat JSON list (url, fileName, saveDirectory, totalBytes,
+status, dates) and `ImportListAsync` re-adds anything not already present, **paused** - importing never
+starts a download. Settings has "Export download list..." / "Import download list...".
+
+Verified by `--selftest-list` against two throwaway databases: exported 2, imported 2, and a second import
+of the same file adds 0 (skips 2). One bug found by the test: the reader was case-sensitive while the export
+writes lower-case keys, so every row looked empty; deserialization is now case-insensitive so a hand-edited
+backup still loads.
+
+**Batch boundary reached.** The app batch is complete: APP 1, 2, 6, 7 (already existed), 8, 9, 10. APP 3
+(scheduler/priority), APP 4 (proxy/auth) and APP 5 (playlists) are deliberately left for the next release -
+each is a new engine concept plus UI, not an edit.

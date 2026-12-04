@@ -63,6 +63,9 @@ public sealed class DownloadCoordinator
     /// <summary>Optional folder per file type; empty entries fall back to DefaultDirectory.</summary>
     public Dictionary<NovaDM.Helpers.FileCategory, string> CategoryDirectories => _manager.CategoryDirectories;
 
+    public Task<int> ExportListAsync(string path) => _manager.ExportListAsync(path);
+    public Task<(int Added, int Skipped)> ImportListAsync(string path) => _manager.ImportListAsync(path);
+
     public int MaxConcurrentDownloads { get => _manager.MaxConcurrentDownloads; set => _manager.MaxConcurrentDownloads = Math.Clamp(value, 1, 16); }
     public long SpeedLimitBytesPerSecond { get => _manager.SpeedLimitBytesPerSecond; set => _manager.SpeedLimitBytesPerSecond = value; }
 

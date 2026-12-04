@@ -27,6 +27,7 @@ public static class SelfTest
     private const string MediaSwitch = "--selftest-media";
     private const string DuplicateSwitch = "--selftest-duplicate";
     private const string FolderSwitch = "--selftest-folders";
+    private const string ListSwitch = "--selftest-list";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -66,11 +67,18 @@ public static class SelfTest
         }
 
         bool folders = args.Any(a => a.Equals(FolderSwitch, StringComparison.OrdinalIgnoreCase));
+        bool list = args.Any(a => a.Equals(ListSwitch, StringComparison.OrdinalIgnoreCase));
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (list)
+        {
+            exitCode = Task.Run(RunListRoundTripAsync).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (folders)
         {
             exitCode = Task.Run(RunFolderRoutingCheckAsync).GetAwaiter().GetResult();
@@ -87,6 +95,67 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves the backup path end to end: add two items, export, import into an empty database, and confirm
+    /// both come back exactly once (a second import of the same file must add nothing).
+    /// </summary>
+    private static async Task<int> RunListRoundTripAsync()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-list-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            string backup = Path.Combine(workDirectory, "list.json");
+
+            var first = new DownloadManager(new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "a.db")))
+            {
+                DefaultDirectory = workDirectory,
+                Headless = true
+            };
+            await first.Repository.InitializeAsync().ConfigureAwait(false);
+            await first.Repository.InsertAsync(new DownloadItem { Url = "https://example.com/one.mp4", FileName = "one.mp4", SaveDirectory = workDirectory });
+            await first.Repository.InsertAsync(new DownloadItem { Url = "https://example.com/two.zip", FileName = "two.zip", SaveDirectory = workDirectory });
+            // Manager keeps its own list; reload so ExportListAsync sees the rows.
+            var exporter = new DownloadManager(first.Repository) { DefaultDirectory = workDirectory, Headless = true };
+            await exporter.Repository.InitializeAsync().ConfigureAwait(false);
+            await exporter.InitializeAsync(autoResumeInterrupted: false).ConfigureAwait(false);
+            int exported = await exporter.ExportListAsync(backup).ConfigureAwait(false);
+
+            var second = new DownloadManager(new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "b.db")))
+            {
+                DefaultDirectory = workDirectory,
+                Headless = true
+            };
+            await second.Repository.InitializeAsync().ConfigureAwait(false);
+            await second.InitializeAsync(autoResumeInterrupted: false).ConfigureAwait(false);
+            (int added, int skipped) = await second.ImportListAsync(backup).ConfigureAwait(false);
+            (int addedAgain, int skippedAgain) = await second.ImportListAsync(backup).ConfigureAwait(false);
+
+            result["exported"] = exported;
+            result["imported"] = added;
+            result["skipped"] = skipped;
+            result["secondImportAdded"] = addedAgain;
+            result["secondImportSkipped"] = skippedAgain;
+            result["ok"] = exported == 2 && added == 2 && addedAgain == 0;
+            Write(result);
+            return exported == 2 && added == 2 && addedAgain == 0 ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

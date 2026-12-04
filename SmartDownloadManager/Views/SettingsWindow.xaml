@@ -86,7 +86,12 @@
                 <ui:Button Content="Update video tools" Click="UpdateTools_Click"
                            ToolTip="Downloads the latest yt-dlp, verifies its published SHA-256, then replaces it" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <ui:Button Content="Export download list..." Margin="0,0,8,0" Click="ExportList_Click" />
+                <ui:Button Content="Import download list..." Click="ImportList_Click" />
+            </StackPanel>
+            <TextBlock x:Name="ListStatus" TextWrapping="Wrap" Opacity="0.75" Margin="0,6,0,0" />
+<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
                 <ui:Button Content="Open logs folder" Margin="0,0,8,0" Click="OpenLogs_Click"
                            ToolTip="novadm.log and media-tools.log live here - attach them when reporting a problem" />
                 <ui:Button Content="Cancel" Margin="0,0,8,0" Click="Cancel_Click" />
