@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using NovaDM.Engine;
@@ -60,6 +60,9 @@ public sealed class DownloadCoordinator
 
     public string DefaultDirectory { get => _manager.DefaultDirectory; set => _manager.DefaultDirectory = value; }
     public int DefaultSegments { get => _manager.DefaultSegments; set => _manager.DefaultSegments = Math.Clamp(value, 1, 16); }
+    /// <summary>Optional folder per file type; empty entries fall back to DefaultDirectory.</summary>
+    public Dictionary<NovaDM.Helpers.FileCategory, string> CategoryDirectories => _manager.CategoryDirectories;
+
     public int MaxConcurrentDownloads { get => _manager.MaxConcurrentDownloads; set => _manager.MaxConcurrentDownloads = Math.Clamp(value, 1, 16); }
     public long SpeedLimitBytesPerSecond { get => _manager.SpeedLimitBytesPerSecond; set => _manager.SpeedLimitBytesPerSecond = value; }
 

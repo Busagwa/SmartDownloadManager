@@ -19,6 +19,43 @@
                 <ui:Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Click="Browse_Click" />
             </Grid>
 
+            <!-- Optional per-type folders. Empty means "use the default folder above". -->
+            <TextBlock Text="Folders by type (optional)" FontWeight="SemiBold" Margin="0,18,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="Video" VerticalAlignment="Center" />
+                <ui:TextBox Grid.Row="0" Grid.Column="1" x:Name="VideoFolderBox" Margin="0,0,8,6" />
+                <ui:Button Grid.Row="0" Grid.Column="2" Content="Browse..." Margin="0,0,0,6" Click="BrowseTyped_Click" Tag="Video" />
+
+                <TextBlock Grid.Row="1" Text="Music" VerticalAlignment="Center" />
+                <ui:TextBox Grid.Row="1" Grid.Column="1" x:Name="MusicFolderBox" Margin="0,0,8,6" />
+                <ui:Button Grid.Row="1" Grid.Column="2" Content="Browse..." Margin="0,0,0,6" Click="BrowseTyped_Click" Tag="Music" />
+
+                <TextBlock Grid.Row="2" Text="Documents" VerticalAlignment="Center" />
+                <ui:TextBox Grid.Row="2" Grid.Column="1" x:Name="DocumentsFolderBox" Margin="0,0,8,6" />
+                <ui:Button Grid.Row="2" Grid.Column="2" Content="Browse..." Margin="0,0,0,6" Click="BrowseTyped_Click" Tag="Documents" />
+
+                <TextBlock Grid.Row="3" Text="Compressed" VerticalAlignment="Center" />
+                <ui:TextBox Grid.Row="3" Grid.Column="1" x:Name="CompressedFolderBox" Margin="0,0,8,6" />
+                <ui:Button Grid.Row="3" Grid.Column="2" Content="Browse..." Margin="0,0,0,6" Click="BrowseTyped_Click" Tag="Compressed" />
+
+                <TextBlock Grid.Row="4" Text="Programs" VerticalAlignment="Center" />
+                <ui:TextBox Grid.Row="4" Grid.Column="1" x:Name="ProgramsFolderBox" Margin="0,0,8,0" />
+                <ui:Button Grid.Row="4" Grid.Column="2" Content="Browse..." Click="BrowseTyped_Click" Tag="Programs" />
+            </Grid>
+
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

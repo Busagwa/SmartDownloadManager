@@ -53,6 +53,21 @@ public sealed class DownloadManager
     /// </summary>
     public bool Headless { get; init; }
 
+    /// <summary>
+    /// Optional folder per file type. Empty means "use DefaultDirectory". Filled from settings, and used when a
+    /// download has no explicit destination, so videos can land in one place and documents in another.
+    /// </summary>
+    public Dictionary<NovaDM.Helpers.FileCategory, string> CategoryDirectories { get; } = new();
+
+    /// <summary>The folder a file should go to, given its name and the configured overrides.</summary>
+    public string ResolveDirectory(string fileName)
+    {
+        var category = NovaDM.Helpers.FileCategoryHelper.FromFileName(fileName);
+        return CategoryDirectories.TryGetValue(category, out string? custom) && !string.IsNullOrWhiteSpace(custom)
+            ? custom
+            : DefaultDirectory;
+    }
+
     public int MaxConcurrentDownloads { get; set; } = 3;
     public int DefaultSegments { get; set; } = 8;
     public string DefaultDirectory { get; set; } = AppPaths.DefaultDownloadDirectory;
@@ -173,6 +188,11 @@ public sealed class DownloadManager
             ? probe.FileName
             : FileNameHelper.Sanitize(request.FileName);
 
+        // Route by type only when the caller did not choose a folder: the browser sends no folder, the Add
+        // dialog sends one.
+        if (string.IsNullOrWhiteSpace(request.SaveDirectory))
+            item.SaveDirectory = ResolveDirectory(name);
+
         item.FileName = FileNameHelper.GetUniqueName(item.SaveDirectory, name, candidate =>
         {
             string full = Path.Combine(item.SaveDirectory, candidate);
@@ -249,6 +269,8 @@ public sealed class DownloadManager
         await _repo.SetSettingAsync("max_concurrent", MaxConcurrentDownloads.ToString());
         await _repo.SetSettingAsync("default_segments", DefaultSegments.ToString());
         await _repo.SetSettingAsync("download_dir", DefaultDirectory);
+        foreach (var pair in CategoryDirectories)
+            await _repo.SetSettingAsync("dir_" + pair.Key.ToString().ToLowerInvariant(), pair.Value);
     }
 
     // ------------------------------------------------------------ internals
@@ -262,6 +284,13 @@ public sealed class DownloadManager
             DefaultSegments = Math.Clamp(segments, 1, 16);
         var dir = await _repo.GetSettingAsync("download_dir");
         if (!string.IsNullOrWhiteSpace(dir)) DefaultDirectory = dir;
+
+        foreach (NovaDM.Helpers.FileCategory category in Enum.GetValues<NovaDM.Helpers.FileCategory>())
+        {
+            if (category == NovaDM.Helpers.FileCategory.Other) continue;
+            string? value = await _repo.GetSettingAsync("dir_" + category.ToString().ToLowerInvariant());
+            if (!string.IsNullOrWhiteSpace(value)) CategoryDirectories[category] = value;
+        }
     }
 
     private void Interrupt(DownloadItem item, DownloadStatus finalStatus)

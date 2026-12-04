@@ -1320,3 +1320,20 @@ per probe, so the fix is a 10-minute cache of probe results rather than a smalle
 - **Headless mode** was required for that test: `RunOnUi` marshals to the WPF dispatcher, and a self-test
   blocking the UI thread deadlocked waiting for itself. `DownloadManager.Headless` now runs UI callbacks
   inline.
+### APP 8: folders by file type (2026-12-05)
+
+`DownloadManager.CategoryDirectories` maps `FileCategory` to a folder; `ResolveDirectory(fileName)` uses the
+type-specific folder when one is configured and the default otherwise. Routing happens **after** the probe,
+because the real file name is only known then, and only when the caller did not pass a folder (the Add
+dialog does, the browser does not).
+
+Settings persist as `dir_video`, `dir_music`, `dir_documents`, `dir_compressed`, `dir_programs`; the Settings
+window has a "Folders by type (optional)" group with a Browse button per row.
+
+Verified by `--selftest-folders`, which points a throwaway database at a temp folder set:
+
+```
+mp4GoesTo : ...\videos
+zipGoesTo : ...\general
+ok        : true
+```

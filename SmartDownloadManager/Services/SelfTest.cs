@@ -26,6 +26,7 @@ public static class SelfTest
     private const string Switch = "--selftest-url";
     private const string MediaSwitch = "--selftest-media";
     private const string DuplicateSwitch = "--selftest-duplicate";
+    private const string FolderSwitch = "--selftest-folders";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -64,10 +65,18 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null && duplicateUrl is null) return false;
+        bool folders = args.Any(a => a.Equals(FolderSwitch, StringComparison.OrdinalIgnoreCase));
+
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (folders)
+        {
+            exitCode = Task.Run(RunFolderRoutingCheckAsync).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (duplicateUrl is not null)
         {
             exitCode = Task.Run(() => RunDuplicateCheckAsync(duplicateUrl)).GetAwaiter().GetResult();
@@ -78,6 +87,57 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves that a file is routed by its type: with a Videos folder configured, an .mp4 must go there while
+    /// a .zip must stay in the default folder.
+    /// </summary>
+    private static async Task<int> RunFolderRoutingCheckAsync()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-folders-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            string defaultFolder = Path.Combine(workDirectory, "general");
+            string videoFolder = Path.Combine(workDirectory, "videos");
+            Directory.CreateDirectory(defaultFolder);
+            Directory.CreateDirectory(videoFolder);
+
+            var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "selftest.db"));
+            await repository.InitializeAsync().ConfigureAwait(false);
+            var manager = new DownloadManager(repository) { DefaultDirectory = defaultFolder, Headless = true };
+            manager.CategoryDirectories[NovaDM.Helpers.FileCategory.Video] = videoFolder;
+
+            result["defaultFolder"] = defaultFolder;
+            result["videoFolder"] = videoFolder;
+
+            var video = await manager.AddAsync(new AddDownloadRequest("https://www.w3schools.com/html/mov_bbb.mp4")).ConfigureAwait(false);
+            result["mp4GoesTo"] = video.SaveDirectory;
+
+            var archive = await manager.AddAsync(new AddDownloadRequest("https://github.com/Busagwa/SmartDownloadManager/archive/refs/heads/master.zip")).ConfigureAwait(false);
+            result["zipGoesTo"] = archive.SaveDirectory;
+
+            bool videoRouted = string.Equals(video.SaveDirectory, videoFolder, StringComparison.OrdinalIgnoreCase);
+            bool archiveStayed = string.Equals(archive.SaveDirectory, defaultFolder, StringComparison.OrdinalIgnoreCase);
+            result["ok"] = videoRouted && archiveStayed;
+            Write(result);
+            return videoRouted && archiveStayed ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

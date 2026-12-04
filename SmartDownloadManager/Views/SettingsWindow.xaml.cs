@@ -19,6 +19,11 @@ public partial class SettingsWindow : FluentWindow
         _coordinator = coordinator;
 
         FolderBox.Text = coordinator.DefaultDirectory;
+        VideoFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Video);
+        MusicFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Music);
+        DocumentsFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Documents);
+        CompressedFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Compressed);
+        ProgramsFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Programs);
         SegmentsBox.ItemsSource = SegmentChoices;
         SegmentsBox.SelectedItem = SegmentChoices.Contains(coordinator.DefaultSegments) ? coordinator.DefaultSegments : 8;
         ConcurrentBox.ItemsSource = Enumerable.Range(1, 8).ToArray();
@@ -29,6 +34,40 @@ public partial class SettingsWindow : FluentWindow
         MonitorToggle.IsChecked = coordinator.MonitorClipboard;
 
         Loaded += async (_, _) => await RefreshToolsVersionAsync();
+    }
+
+    private static string GetTyped(DownloadCoordinator coordinator, NovaDM.Helpers.FileCategory category)
+        => coordinator.CategoryDirectories.TryGetValue(category, out string? value) ? value : "";
+
+    private void SetTyped(DownloadCoordinator coordinator, NovaDM.Helpers.FileCategory category, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) coordinator.CategoryDirectories.Remove(category);
+        else coordinator.CategoryDirectories[category] = value.Trim();
+    }
+
+    /// <summary>Browse for one of the per-type folders; the button's Tag names the category.</summary>
+    private void BrowseTyped_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string name } ||
+            !Enum.TryParse<NovaDM.Helpers.FileCategory>(name, out var category)) return;
+
+        var box = category switch
+        {
+            NovaDM.Helpers.FileCategory.Video => VideoFolderBox,
+            NovaDM.Helpers.FileCategory.Music => MusicFolderBox,
+            NovaDM.Helpers.FileCategory.Documents => DocumentsFolderBox,
+            NovaDM.Helpers.FileCategory.Compressed => CompressedFolderBox,
+            NovaDM.Helpers.FileCategory.Programs => ProgramsFolderBox,
+            _ => null
+        };
+        if (box is null) return;
+
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Choose a folder for " + name,
+            InitialDirectory = Directory.Exists(box.Text) ? box.Text : null
+        };
+        if (dialog.ShowDialog(this) == true) box.Text = dialog.FolderName;
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -82,6 +121,12 @@ public partial class SettingsWindow : FluentWindow
 
         _coordinator.DefaultDirectory = folder;
         _coordinator.DefaultSegments = SegmentsBox.SelectedItem is int segments ? segments : 8;
+
+        SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Video, VideoFolderBox.Text);
+        SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Music, MusicFolderBox.Text);
+        SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Documents, DocumentsFolderBox.Text);
+        SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Compressed, CompressedFolderBox.Text);
+        SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Programs, ProgramsFolderBox.Text);
         _coordinator.MaxConcurrentDownloads = ConcurrentBox.SelectedItem is int concurrent ? concurrent : 3;
         _coordinator.SpeedLimitBytesPerSecond = kilobytes * 1024;
         _coordinator.CloseToTray = TrayToggle.IsChecked == true;
