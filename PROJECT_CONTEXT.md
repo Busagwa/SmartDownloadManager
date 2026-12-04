@@ -1230,3 +1230,16 @@ broken browser integration.
 
 **Test-harness lesson:** the `Prompt` message opens a UI dialog and waits for a human, so it times out and
 cannot serve as A/B evidence. Use `novadm-hello-health-test.js` (Hello + Health) for that; it needs no UI.
+### All five channels are now live or submitted (2026-12-04)
+
+| Channel | State |
+|---|---|
+| Microsoft Edge Add-ons | Live (0.4.0) |
+| Firefox AMO | Live (0.4.4 approved or in review; icon issue is AMO-side) |
+| Opera add-ons | In moderation (0.4.2) |
+| Chrome Web Store | In review (0.4.0) |
+| **Microsoft Store** | **Published 2026-12-04, version 0.8.1.0, `runFullTrust` only, Windows 11** |
+
+Store publishing was the goal that motivated MSIX: Microsoft signs the package, so installs carry no
+SmartScreen warning and update automatically. The restricted capability was dropped rather than argued for -
+testing proved it was unnecessary on Windows 11, and Microsoft's finding pointed at exactly that.

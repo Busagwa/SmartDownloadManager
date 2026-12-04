@@ -148,3 +148,18 @@ Recovery order that has worked:
 
 Avoid deleting the add-on to escape this: deletion is irreversible, forfeits the name, and discards the
 extension id the native host trusts.
+### Microsoft Store: PUBLISHED (2026-12-04)
+
+- Listing: <https://apps.microsoft.com/detail/9P5CH1WTWSQW>
+- Title **NovaDM**, publisher **Busagwa**, **Free**
+- Version **0.8.1.0**, `runFullTrust` only - no restricted capabilities
+- First submission (0.8.0.0) was rejected under 10.6.3 because `unvirtualizedResources` was denied. It turned
+  out not to be needed: with it removed, the packaged app still registered the native messaging host in the
+  real HKCU and the extension's Hello/Health checks passed. Details:
+  `docs\store\ms-certification-resubmission.md`.
+- `MinVersion` is 10.0.22000 (Windows 11), which is where that was verified. Windows 10 is served by the
+  standalone installer.
+- Consequence: Store installs are signed by Microsoft, so **no SmartScreen warning** and updates arrive
+  automatically - the original reason for packaging at all.
+
+The IARC "Live Rating Notice" email needs no action: the ratings are generated and attached automatically.
