@@ -1263,3 +1263,28 @@ retries the request.
 **Related fix:** provisioning used to write its completion marker even when the native host could not be
 replaced because a browser had it loaded, which left a stale host in place forever. A failed host refresh now
 skips the marker so the next launch retries.
+### Batch progress (2026-12-05)
+
+Extension batch (both browsers, verified by `node --check`, the sniffer unit test and the Firefox harness):
+
+- **Element ranking** - sources reported by the content script outrank sniffed requests, so a playing
+  `<video>` beats an ad frame; tiny or very short elements are deliberately not promoted.
+- **Signed-URL dedupe** - entries key on `origin + pathname`.
+- **Kind labels** - `Video` / `Stream` / `File` in the popup.
+- **Uncapturable-page explanations** - MediaSource players and embedded-player pages now say why nothing can
+  be offered instead of "nothing detected".
+- **Page entry, shortcut, best match** - "Send this page to NovaDM (let NovaDM resolve it)" in the context
+  menu, `Alt+Shift+D`, and a one-click "Download the best match" button.
+- Firefox's popup gained a media list; it previously showed only pending browser downloads.
+
+App batch, in progress:
+
+- **JS-free page rejection** - `HttpProber` now throws `NotAFileException` when a response is
+  `text/html`/`xhtml` and the URL does not name a page, so pasting a page URL fails with
+  "That link is a web page, not a file..." instead of saving a 1.5 KB HTML file. Compiles clean; the
+  end-to-end confirmation is blocked because the AddUrl IPC reply is generic ("NovaDM could not complete the
+  request"), so the item's own `error_message` still needs to be surfaced to the caller.
+
+**Remaining:** size/duration per candidate (HEAD + cache), per-site takeover toggle, and the rest of the app
+batch (probe payload, duplicates, connection override, folder per type, import/export, Store-aware first
+run, scheduler, proxy/auth, playlists).

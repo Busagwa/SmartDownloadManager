@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using NovaDM.Helpers;
 using NovaDM.Models;
 using System;
@@ -23,6 +23,21 @@ internal sealed class DownloadHttpException : Exception
     }
 
     public bool IsTransient => (int)StatusCode is 408 or 429 or >= 500;
+}
+
+/// <summary>
+/// The server answered with a web page rather than a file. This is what a pasted page URL looks like, and it
+/// used to be saved as a 1.5 KB "successful download" named after the last path segment.
+/// </summary>
+internal sealed class NotAFileException : Exception
+{
+    public NotAFileException(string contentType)
+        : base("That link is a web page, not a file. Use the browser extension, or paste the direct download or video address.")
+    {
+        ContentType = contentType;
+    }
+
+    public string ContentType { get; }
 }
 
 internal static class HttpRequestFactory
@@ -83,6 +98,14 @@ internal static class HttpProber
                 throw new DownloadHttpException(response.StatusCode);
             }
 
+            // A page is not a download. Reject it here, before a segment plan is written, so the item shows a
+            // clear reason instead of a 1.5 KB HTML file that looks like success.
+            string? mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (IsPageResponse(mediaType) && !LooksLikePageRequest(item.Url))
+            {
+                throw new NotAFileException(mediaType ?? "text/html");
+            }
+
             var disposition = response.Content.Headers.ContentDisposition;
             string? name = (disposition?.FileNameStar ?? disposition?.FileName)?.Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(name))
@@ -102,5 +125,23 @@ internal static class HttpProber
         {
             throw new TimeoutException("The server did not respond in time.");
         }
+    }
+
+    private static bool IsPageResponse(string? mediaType)
+    {
+        return mediaType is not null
+            && (mediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)
+                || mediaType.Equals("application/xhtml+xml", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A link that names a page explicitly is a legitimate download of a page.</summary>
+    private static bool LooksLikePageRequest(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        string extension = Path.GetExtension(uri.AbsolutePath);
+        return extension.Equals(".html", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".htm", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".xhtml", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".mhtml", StringComparison.OrdinalIgnoreCase);
     }
 }
