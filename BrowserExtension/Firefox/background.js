@@ -112,8 +112,27 @@ browser.runtime.onMessage.addListener((message, sender) => {
         return novadmPromptFor(url, message.referer || url);
     }
 
+    // The content script reports the <video> elements it can see, and whether the page embeds a player
+    // iframe. Element sources outrank network observations, because ads are requests too.
+    if (message && message.type === "novadm-video-elements") {
+        if (typeof tabId === "number") {
+            novadmNoteVideoElements(tabId, message.elements);
+            if (typeof message.hasIframe === "boolean") novadmNotePageShape(tabId, { hasIframe: message.hasIframe });
+        }
+        return Promise.resolve({ ok: true });
+    }
+
+    // A popup has no sender.tab, so it passes the tab id it looked up itself.
+    if (message && message.type === "novadm-page-state") {
+        const stateTabId = typeof message.tabId === "number" ? message.tabId : tabId;
+        return Promise.resolve(typeof stateTabId === "number"
+            ? novadmGetPageState(stateTabId)
+            : { hasVideoElement: false, hasBlobOnly: false, hasIframe: false });
+    }
+
     if (message && message.type === "detected") {
-        return Promise.resolve(typeof tabId === "number" ? novadmGetDetected(tabId) : []);
+        const detectedTabId = typeof message.tabId === "number" ? message.tabId : tabId;
+        return Promise.resolve(typeof detectedTabId === "number" ? novadmGetDetected(detectedTabId) : []);
     }
 
     if (message && message.type === "sendDetected") {

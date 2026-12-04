@@ -210,3 +210,41 @@
 
     mark("loaded");
 })();
+
+// ---------------------------------------------------------------- page report
+// Reports the <video> elements a person can actually see, and whether a cross-origin player iframe is
+// embedded. Element sources outrank network observations (ads are requests too), and the page shape is what
+// lets the popup explain a page that cannot be captured.
+(() => {
+    let lastSignature = "";
+
+    function reportPage() {
+        if (!document.body) return;
+
+        const elements = [];
+        for (const video of document.querySelectorAll("video")) {
+            const rect = video.getBoundingClientRect();
+            elements.push({
+                src: video.currentSrc || video.src || "",
+                width: video.videoWidth || Math.round(rect.width),
+                height: video.videoHeight || Math.round(rect.height),
+                duration: Number.isFinite(video.duration) ? video.duration : null
+            });
+        }
+
+        const hasIframe = !!document.querySelector('iframe[src*="embed"], iframe[src*="player"], iframe[src]');
+        const signature = elements.map((e) => `${e.src}|${e.width}x${e.height}`).join(";") + `|${hasIframe}`;
+        if (signature === lastSignature) return;
+        lastSignature = signature;
+
+        try {
+            api().runtime.sendMessage({ type: "novadm-video-elements", elements, hasIframe });
+        } catch {
+            // Reloaded extension or a page that is going away.
+        }
+    }
+
+    reportPage();
+    setInterval(reportPage, 3000);
+    document.addEventListener("DOMContentLoaded", reportPage);
+})();
