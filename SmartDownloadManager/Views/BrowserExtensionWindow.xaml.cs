@@ -31,7 +31,11 @@ public partial class BrowserExtensionWindow : Wpf.Ui.Controls.FluentWindow
             ChromiumPathBox.Text = _chromiumPath;
         }
 
-        Loaded += async (_, _) => await RefreshStatusAsync();
+        Loaded += async (_, _) =>
+        {
+            ShowStoreNoteIfPackaged();
+            await RefreshStatusAsync();
+        };
     }
 
     private async Task RefreshStatusAsync()
@@ -70,6 +74,23 @@ public partial class BrowserExtensionWindow : Wpf.Ui.Controls.FluentWindow
         {
             // The clipboard is occasionally locked by another app; the path is visible and selectable anyway.
         }
+    }
+
+    /// <summary>
+    /// A Store install should not send people to chrome://extensions and Developer mode when the extension is
+    /// published in every browser store, and should say plainly that the extension is optional - the app
+    /// downloads fine on its own.
+    /// </summary>
+    private void ShowStoreNoteIfPackaged()
+    {
+        if (!Services.PackagedProvisioning.IsPackaged) return;
+
+        StoreNoteText.Text =
+            "Installed from the Microsoft Store. The browser extension is optional - NovaDM downloads without it. " +
+            "For the one-click version, install it from your browser's add-on store (Microsoft Edge, Chrome, " +
+            "Firefox or Opera) and skip the Developer mode steps below. Windows 10 users can get this same app " +
+            "from github.com/Busagwa/SmartDownloadManager/releases/latest.";
+        StoreNote.Visibility = Visibility.Visible;
     }
 
     private void OpenChromium_Click(object sender, RoutedEventArgs e)

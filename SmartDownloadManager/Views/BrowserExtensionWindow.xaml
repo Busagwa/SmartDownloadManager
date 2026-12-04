@@ -12,6 +12,17 @@
             <TextBlock TextWrapping="Wrap" Opacity="0.85"
                        Text="NovaDM can put a Download button over videos and offer downloads from the browser. The extension is already on this PC - a browser only has to be pointed at it once." />
 
+            <!-- Shown only for a Microsoft Store install: those users should not be told to enable
+                 Developer mode when a one-click listing exists. -->
+            <Border x:Name="StoreNote"
+                    Visibility="Collapsed"
+                    Margin="0,14,0,0"
+                    Padding="12"
+                    CornerRadius="6"
+                    Background="#14FFFFFF">
+                <TextBlock x:Name="StoreNoteText" TextWrapping="Wrap" Opacity="0.9" />
+            </Border>
+
             <!-- Chrome / Edge / Opera -->
             <TextBlock Text="Chrome, Edge and Opera" FontWeight="SemiBold" Margin="0,20,0,6" />
             <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="1. Open the extensions page:  chrome://extensions  (Edge: edge://extensions, Opera: opera://extensions)" />
