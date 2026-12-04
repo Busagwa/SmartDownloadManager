@@ -23,7 +23,16 @@
     // Observable state on <html data-novadm-overlay="loaded|hover|error:..."> so the overlay can be
     // diagnosed from devtools without guessing.
     function mark(state) {
-        try { document.documentElement.setAttribute("data-novadm-overlay", state); } catch (error) { /* ignore */ }
+        // Turns a host error code into something the person clicking can act on. "desktop_timeout" told the user
+// nothing; the real situations are "the app is closed" and "it did not answer".
+function novadmDescribeError(response) {
+    const code = (response && (response.errorCode || response.error)) || "";
+    if (code === "app_not_running") return "NovaDM is not running - open it once, then click again";
+    if (code === "desktop_timeout" || code === "desktop_unavailable") return "NovaDM did not answer - is it still starting?";
+    if (code === "request_failed") return "NovaDM could not complete that request";
+    return code ? "NovaDM: " + code : "NovaDM did not answer";
+}
+try { document.documentElement.setAttribute("data-novadm-overlay", state); } catch (error) { /* ignore */ }
     }
 
     function api() {
@@ -151,7 +160,7 @@
                 if (response && response.success) {
                     done(response.kind === "stream" ? "Sent the video stream" : "Sent to NovaDM");
                 } else {
-                    done("NovaDM: " + ((response && response.error) || "did not answer"));
+                    done(novadmDescribeError(response));
                 }
             })
             .catch(() => done("NovaDM is not running"));

@@ -73,7 +73,7 @@ public static class PackagedProvisioning
         {
             Directory.CreateDirectory(DataDirectory);
 
-            CopyDirectory(Path.Combine(AppContext.BaseDirectory, "NativeHost"), Path.Combine(DataDirectory, "NativeHost"), skipExisting: false);
+            bool hostFresh = CopyDirectory(Path.Combine(AppContext.BaseDirectory, "NativeHost"), Path.Combine(DataDirectory, "NativeHost"), skipExisting: false);
             CopyDirectory(Path.Combine(AppContext.BaseDirectory, "Tools"), Path.Combine(DataDirectory, "Tools"), skipExisting: true);
             CopyDirectory(Path.Combine(AppContext.BaseDirectory, "BrowserExtension"), Path.Combine(DataDirectory, "BrowserExtension"), skipExisting: false);
 
@@ -112,6 +112,17 @@ public static class PackagedProvisioning
                 }
             }
 
+            WriteLaunchHint();
+
+            if (!hostFresh)
+            {
+                // The previous host could not be replaced (a browser had it loaded). Registering the old one
+                // still works, but the marker is left unwritten so the next launch retries: otherwise a
+                // locked host would stay stale forever.
+                AppLog.Info("Packaged provisioning: the native host could not be refreshed; it will be retried on the next launch.");
+                return;
+            }
+
             File.WriteAllText(MarkerPath, stamp);
             AppLog.Info($"Packaged provisioning completed for {stamp}.");
         }
@@ -121,9 +132,62 @@ public static class PackagedProvisioning
         }
     }
 
-    private static void CopyDirectory(string source, string destination, bool skipExisting)
+    /// <summary>
+    /// Records how to start this build, so the native host can launch the app when a browser asks for
+    /// something while it is closed. A packaged app cannot be started by path, so the AUMID is written for
+    /// MSIX and the executable path for anything else.
+    /// </summary>
+    private static void WriteLaunchHint()
     {
-        if (!Directory.Exists(source)) return;
+        try
+        {
+            string hintPath = Path.Combine(DataDirectory, "launch.txt");
+            string? aumid = TryGetPackagedAumid();
+            string hint = aumid is not null
+                ? "aumid:" + aumid
+                : "exe:" + Path.Combine(AppContext.BaseDirectory, "NovaDM.exe");
+
+            File.WriteAllText(hintPath, hint + Environment.NewLine);
+            AppLog.Info($"Packaged provisioning: launch hint written ({hint}).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Error("Packaged provisioning: could not write the launch hint", ex);
+        }
+    }
+
+    /// <summary>
+    /// Derives "&lt;PackageFamilyName&gt;!NovaDM" from the package full name, which is
+    /// "&lt;Name&gt;_&lt;Version&gt;_&lt;Arch&gt;__&lt;PublisherId&gt;".
+    /// </summary>
+    private static string? TryGetPackagedAumid()
+    {
+        try
+        {
+            int length = 0;
+            if (GetCurrentPackageFullName(ref length, null) == AppModelErrorNoPackage) return null;
+
+            var buffer = new System.Text.StringBuilder(length);
+            if (GetCurrentPackageFullName(ref length, buffer) != 0) return null;
+
+            string[] parts = buffer.ToString().Split("__", StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2) return null;
+
+            int underscore = parts[0].IndexOf('_');
+            if (underscore <= 0) return null;
+
+            return $"{parts[0].Substring(0, underscore)}_{parts[1]}!NovaDM";
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Returns false when a file could not be refreshed, so the caller can retry next launch.</summary>
+    private static bool CopyDirectory(string source, string destination, bool skipExisting)
+    {
+        if (!Directory.Exists(source)) return true;
 
         Directory.CreateDirectory(destination);
         foreach (string directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
@@ -131,6 +195,7 @@ public static class PackagedProvisioning
             Directory.CreateDirectory(directory.Replace(source, destination));
         }
 
+        bool allCopied = true;
         foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
             string target = file.Replace(source, destination);
@@ -157,11 +222,15 @@ public static class PackagedProvisioning
             catch (IOException ex)
             {
                 AppLog.Info($"Packaged provisioning: could not refresh {Path.GetFileName(target)} ({ex.Message}); keeping the existing copy.");
+                allCopied = false;
             }
             catch (UnauthorizedAccessException ex)
             {
                 AppLog.Info($"Packaged provisioning: no write access to {Path.GetFileName(target)} ({ex.Message}); keeping the existing copy.");
+                allCopied = false;
             }
         }
+
+        return allCopied;
     }
 }

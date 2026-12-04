@@ -80,6 +80,14 @@ internal static class HostLoop
                 "invalid_request",
                 ex.Message);
         }
+        catch (NovaDmNotRunningException ex)
+        {
+            HostDiagnostics.Record("app_not_running", ex);
+            return NativeMessageResponse.Failed(
+                request?.RequestId ?? Guid.NewGuid(),
+                "app_not_running",
+                "NovaDM is not running. Open NovaDM once and try again.");
+        }
         catch (TimeoutException ex)
         {
             HostDiagnostics.Record("desktop_timeout", ex);

@@ -7,6 +7,9 @@ internal sealed class NovaDmBridge
 {
     private static readonly TimeSpan PipeTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>How long to wait for a freshly started app to open its IPC pipe.</summary>
+    private static readonly TimeSpan AppStartTimeout = TimeSpan.FromSeconds(14);
+
     public async Task<NativeMessageResponse> HandleAsync(
         NativeMessageRequest request,
         CancellationToken cancellationToken)
@@ -22,10 +25,22 @@ internal sealed class NovaDmBridge
         }
 
         PipeRequest pipeRequest = CreatePipeRequest(request);
-        byte[] responseBytes = await new NamedPipeClient().SendAsync(
-            PipeMessageSerializer.SerializeRequest(pipeRequest),
-            PipeTimeout,
-            cancellationToken);
+        byte[] serializedRequest = PipeMessageSerializer.SerializeRequest(pipeRequest);
+
+        byte[] responseBytes;
+        try
+        {
+            responseBytes = await new NamedPipeClient().SendAsync(serializedRequest, PipeTimeout, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            // Nothing is listening: almost always "the app is closed". Start it and wait for the pipe
+            // instead of returning an error code the user cannot act on.
+            if (!ApplicationLauncher.TryStart(out string detail))
+                throw new NovaDmNotRunningException("NovaDM is not running and could not be started.", detail);
+
+            responseBytes = await SendWithStartupRetryAsync(serializedRequest, cancellationToken);
+        }
         PipeResponse pipeResponse = PipeMessageSerializer.DeserializeResponse(responseBytes);
 
         if (pipeResponse.RequestId != pipeRequest.RequestId)
@@ -41,6 +56,33 @@ internal sealed class NovaDmBridge
                 request.RequestId,
                 pipeResponse.ErrorCode ?? "request_failed",
                 pipeResponse.ErrorMessage ?? "NovaDM could not complete the request.");
+    }
+
+    /// <summary>
+    /// Sends the request repeatedly while the app boots. A cold start has to load WPF, open SQLite and start
+    /// the pipe server, so the first attempts legitimately fail.
+    /// </summary>
+    private static async Task<byte[]> SendWithStartupRetryAsync(byte[] request, CancellationToken cancellationToken)
+    {
+        DateTime deadline = DateTime.UtcNow + AppStartTimeout;
+        TimeSpan lastWait = TimeSpan.FromMilliseconds(400);
+
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(lastWait, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await new NamedPipeClient().SendAsync(request, PipeTimeout, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                lastWait = TimeSpan.FromMilliseconds(Math.Min(1500, lastWait.TotalMilliseconds * 1.6));
+            }
+        }
+
+        throw new NovaDmNotRunningException(
+            "NovaDM was started but did not become ready in time.",
+            $"waited {AppStartTimeout.TotalSeconds:0} s for the IPC pipe");
     }
 
     private static PipeRequest CreatePipeRequest(NativeMessageRequest request)

@@ -1243,3 +1243,23 @@ cannot serve as A/B evidence. Use `novadm-hello-health-test.js` (Hello + Health)
 Store publishing was the goal that motivated MSIX: Microsoft signs the package, so installs carry no
 SmartScreen warning and update automatically. The restricted capability was dropped rather than argued for -
 testing proved it was unnecessary on Windows 11, and Microsoft's finding pointed at exactly that.
+### Browser clicks now start the app (2026-12-05)
+
+Clicking the download button with NovaDM closed used to return `desktop_timeout`, which read as a broken
+extension. The native host now starts the app when nothing is listening on the pipe, waits for it, and
+retries the request.
+
+- `ApplicationLauncher` resolves the target in order: the hint file `%LOCALAPPDATA%\NovaDM\launch.txt`
+  (`aumid:` for a Store install, `exe:` otherwise), then `..\NovaDM.exe` next to the host, then
+  `%LOCALAPPDATA%\Programs\NovaDM\NovaDM.exe`.
+- An MSIX app cannot be started by path, so first-run provisioning writes the AUMID it derived from the
+  package full name (`<Name>_<Version>_<Arch>__<PublisherId>` -> `<Name>_<PublisherId>!NovaDM`).
+- `NovaDmBridge` catches the connect timeout, starts the app and retries with backoff for up to 14 s, then
+  reports `app_not_running` - a code the overlay turns into "NovaDM is not running - open it once, then click
+  again".
+- Verified by speaking real native messaging to the host with the app closed: response
+  `{"success":true,"payload":{"ready":true}}` and the app running afterwards.
+
+**Related fix:** provisioning used to write its completion marker even when the native host could not be
+replaced because a browser had it loaded, which left a stale host in place forever. A failed host refresh now
+skips the marker so the next launch retries.
