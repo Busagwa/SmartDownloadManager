@@ -38,16 +38,27 @@ public sealed class PipeRequestDispatcher
                 $"IPC {request?.MessageType.ToString() ?? "unknown"} failed.",
                 ex);
 
-            // Two exception types carry a message written for the person, not for a log: "that link is a
-            // web page, not a file" and the HTTP status explanations. Those are safe to pass on - they
-            // describe the user's own request and reveal nothing about the machine.
-            string reason = ex is NovaDM.Engine.NotAFileException or NovaDM.Engine.DownloadHttpException
-                ? ex.Message
-                : "The IPC request could not be completed.";
+            // These exception types carry a message written for the person, not for a log: the media probe
+            // ("yt-dlp could not read this link: ..."), "that link is a web page, not a file", and the HTTP
+            // status explanations. Those are safe to pass on - they describe the user's own request and
+            // reveal nothing about the machine. Everything else stays generic.
+            string reason = ex switch
+            {
+                NovaDM.Engine.NotAFileException => ex.Message,
+                NovaDM.Engine.DownloadHttpException => ex.Message,
+                NovaDM.Media.MediaToolException => Trim(ex.Message, 300),
+                _ => "The IPC request could not be completed."
+            };
 
             return PipeMessageSerializer.SerializeResponse(
                 PipeResponse.Failed(request?.RequestId ?? Guid.Empty, "request_failed", reason));
         }
+    }
+
+    private static string Trim(string message, int max)
+    {
+        string single = message.Replace("\r", " ").Replace("\n", " ").Trim();
+        return single.Length <= max ? single : single.Substring(0, max) + "...";
     }
 
     private async ValueTask<PipeResponse> DispatchRequestAsync(

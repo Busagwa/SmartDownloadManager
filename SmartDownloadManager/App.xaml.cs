@@ -19,6 +19,13 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Headless diagnostics run before any window or coordinator exists, then the process exits.
+        if (Services.SelfTest.TryHandle(e.Args, out int selfTestExit))
+        {
+            Shutdown(selfTestExit);
+            return;
+        }
+
         // Capture anything that would otherwise vanish: a tester can attach novadm.log and we see the
         // exception instead of "it did not work".
         AppLog.Info($"NovaDM {typeof(App).Assembly.GetName().Version} starting on {Environment.OSVersion.VersionString}");
