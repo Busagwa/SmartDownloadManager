@@ -36,17 +36,26 @@
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Windows download manager with browser integration</Description>
     <!--
-      Virtualization control lives in Properties, not in an extension (the extension form fails to
-      parse: "The attribute 'Category' with value 'windows.fileSystemWriteVirtualization' failed").
-      "disabled" means writes go to the real %LOCALAPPDATA% and the real HKCU, which is what the
-      browser's native-messaging lookup and the yt-dlp updater both require.
+      No virtualization overrides and no restricted capability.
+
+      The previous submission declared unvirtualizedResources with both write virtualizations set to
+      "disabled", because the native-messaging registration has to be readable by the browser, another
+      process outside the package. Microsoft denied the capability and advised removing it.
+
+      Testing showed the capability was unnecessary on Windows 11: with it removed and virtualization at
+      its defaults, the packaged app still registered the host in the real HKCU
+      (HKCU\Software\Google\Chrome\NativeMessagingHosts\com.novadm.nativehost), and the extension's
+      Hello and Health messages succeeded end to end. Evidence:
+      docs\store\ms-certification-resubmission.md.
+
+      The Store package therefore targets Windows 11 (MinVersion 10.0.22000) where that was verified.
+      Windows 10 users install the standalone build from GitHub, which is not packaged and never needed
+      the capability.
     -->
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
-    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>
@@ -65,8 +74,9 @@
   </Applications>
 
   <Capabilities>
+    <!-- Full-trust desktop app: WPF UI, child processes (yt-dlp/ffmpeg), a named pipe and file writes
+         outside the container. Approved in the previous submission; no restricted capabilities are
+         requested any more. -->
     <rescap:Capability Name="runFullTrust" />
-    <!-- Required to pair with the disabled write virtualizations above. -->
-    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>

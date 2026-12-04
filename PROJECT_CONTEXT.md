@@ -1199,3 +1199,34 @@ of offering a broken file - that is the "this page cannot be captured" item on t
 Why this exists: the project reached five distribution channels, and every extension change costs four
 uploads plus four reviews. Batching ten changes per release buys coherent release notes and a tenth of the
 review churn. The user asked for this after doing 0.4.2 → 0.4.3 → 0.4.4 in a single evening.
+### Store certification: unvirtualizedResources denied, then found unnecessary (2026-12-04)
+
+Certification failed with one finding (10.6.3 Capabilities): `unvirtualizedResources` was **denied**, with the
+suggestion to remove it and resubmit. The report listed exactly what a reconsideration would need: technical
+necessity, manifest configuration, registry/file-system scope, install/removal behaviour, testing evidence,
+and whether selective exclusions were evaluated.
+
+Two findings decided the response:
+
+1. **Selective exclusions do not avoid the capability.** Microsoft's flexible-virtualization documentation
+   still pairs `virtualization:ExcludedKeys`/`ExcludedDirectories` with
+   `<rescap:Capability Name="unvirtualizedResources"/>`, so the narrower mechanism was not a way out.
+2. **The capability was not doing anything for this app.** With it removed and the virtualization overrides
+   gone, a packaged install still registered the host in the real
+   `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.novadm.nativehost`, and the extension's `Hello` and
+   `Health` messages both succeeded (`ready:true`). Evidence and the resubmission cover note:
+   `docs\store\ms-certification-resubmission.md`.
+
+So 0.8.1.0 removes the capability and both virtualization declarations, keeps only `runFullTrust`, and raises
+`MinVersion` to 10.0.22000 (Windows 11) because that is where the behaviour was verified. Windows 10 stays
+served by the standalone installer, which is unpackaged and never needed the capability.
+
+**Bug found while producing that evidence, worth remembering:** provisioning aborted with
+`IOException: The process cannot access the file '...NativeHost\NovaDM.NativeHost.exe' because it is being
+used by another process` whenever a browser was holding the host open - which is exactly the state during a
+Store update. It now skips identical files, tolerates locked ones, and writes the completion marker only after
+the host exists and registered. Without that fix every update with a browser running would have silently
+broken browser integration.
+
+**Test-harness lesson:** the `Prompt` message opens a UI dialog and waits for a human, so it times out and
+cannot serve as A/B evidence. Use `novadm-hello-health-test.js` (Hello + Health) for that; it needs no UI.

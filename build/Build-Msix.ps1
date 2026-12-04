@@ -41,7 +41,11 @@ param(
     [string] $MakeAppxPath,
     [string] $SignToolPath,
     [switch] $SelfSign,
-    [switch] $SkipPublish
+    [switch] $SkipPublish,
+    # Builds the CONTROL package for the restricted-capability justification: same app, but without
+    # unvirtualizedResources and without the disabled write virtualizations, so HKCU/AppData writes are
+    # virtualized. Used to demonstrate to Microsoft that browser integration fails in that configuration.
+    [switch] $Virtualized
 )
 
 $ErrorActionPreference = 'Stop'
@@ -180,6 +184,29 @@ Write-Host 'Writing the package manifest...' -ForegroundColor Yellow
 [xml] $manifestXml = Get-Content $manifestTemplate -Raw
 $ns = New-Object System.Xml.XmlNamespaceManager($manifestXml.NameTable)
 $ns.AddNamespace('appx', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$ns.AddNamespace('desktop6', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/6')
+
+if ($Virtualized) {
+    $rescapNs = 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities'
+    $capabilities = $manifestXml.SelectSingleNode('/appx:Package/appx:Capabilities', $ns)
+    if (-not $capabilities) { throw 'The manifest template has no Package/Capabilities element.' }
+    # Match on LocalName: XmlElement.Name is prefix-qualified ("rescap:Capability"), so an equality test
+    # against the prefixed string silently never matched and the capability stayed in the package.
+    $removed = 0
+    foreach ($node in @($capabilities.ChildNodes)) {
+        if ($node.NodeType -eq 'Element' -and $node.LocalName -eq 'Capability' -and $node.GetAttribute('Name') -eq 'unvirtualizedResources') {
+            [void]$capabilities.RemoveChild($node)
+            $removed++
+        }
+    }
+    if ($removed -ne 1) { throw ("Expected to remove exactly one unvirtualizedResources capability, removed $removed.") }
+    $propertiesNode = $manifestXml.SelectSingleNode('/appx:Package/appx:Properties', $ns)
+    foreach ($name in @('FileSystemWriteVirtualization', 'RegistryWriteVirtualization')) {
+        $node = $propertiesNode.SelectSingleNode("desktop6:$name", $ns)
+        if ($node) { [void]$propertiesNode.RemoveChild($node) }
+    }
+    Write-Host '  CONTROL BUILD: unvirtualizedResources removed, write virtualizations left at their defaults'
+}
 
 $identity = $manifestXml.SelectSingleNode('/appx:Package/appx:Identity', $ns)
 if (-not $identity) { throw 'The manifest template has no Package/Identity element.' }

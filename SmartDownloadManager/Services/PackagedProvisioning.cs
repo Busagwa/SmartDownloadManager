@@ -78,6 +78,14 @@ public static class PackagedProvisioning
             CopyDirectory(Path.Combine(AppContext.BaseDirectory, "BrowserExtension"), Path.Combine(DataDirectory, "BrowserExtension"), skipExisting: false);
 
             string hostExe = Path.Combine(DataDirectory, "NativeHost", "NovaDM.NativeHost.exe");
+            if (!File.Exists(hostExe))
+            {
+                // Nothing to register means provisioning did not achieve its purpose: do not write the
+                // marker, so the next launch tries again instead of silently believing it is done.
+                AppLog.Error("Packaged provisioning: the native host is missing from %LOCALAPPDATA%\\NovaDM\\NativeHost; not registering.");
+                return;
+            }
+
             if (File.Exists(hostExe))
             {
                 var startInfo = new ProcessStartInfo(hostExe)
@@ -126,10 +134,34 @@ public static class PackagedProvisioning
         foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
             string target = file.Replace(source, destination);
-            if (skipExisting && File.Exists(target)) continue;
-
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
+
+            // A browser keeps the native host loaded while it runs, so on an update the previous copy is
+            // locked. That must not abort provisioning: the old copy is already on disk and is about to be
+            // registered anyway. Skipping identical files and tolerating locked ones is what makes
+            // "update while Chrome is open" survive.
+            try
+            {
+                if (File.Exists(target))
+                {
+                    var existing = new FileInfo(target);
+                    var incoming = new FileInfo(file);
+                    if (skipExisting || (existing.Length == incoming.Length && existing.LastWriteTimeUtc >= incoming.LastWriteTimeUtc))
+                    {
+                        continue;
+                    }
+                }
+
+                File.Copy(file, target, overwrite: true);
+            }
+            catch (IOException ex)
+            {
+                AppLog.Info($"Packaged provisioning: could not refresh {Path.GetFileName(target)} ({ex.Message}); keeping the existing copy.");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                AppLog.Info($"Packaged provisioning: no write access to {Path.GetFileName(target)} ({ex.Message}); keeping the existing copy.");
+            }
         }
     }
 }
