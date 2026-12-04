@@ -24,6 +24,7 @@ namespace NovaDM.Services;
 public static class SelfTest
 {
     private const string Switch = "--selftest-url";
+    private const string MediaSwitch = "--selftest-media";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -42,12 +43,62 @@ public static class SelfTest
             }
         }
 
-        if (url is null) return false;
+        string? mediaUrl = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals(MediaSwitch, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                mediaUrl = args[i + 1];
+                break;
+            }
+        }
+
+        if (url is null && mediaUrl is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
-        exitCode = Task.Run(() => RunProbeAsync(url)).GetAwaiter().GetResult();
+        exitCode = mediaUrl is not null
+            ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
+            : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Probes the same link twice and reports both timings. The second call must be served from the cache;
+    /// this is how the probe-cache change is verified rather than assumed.
+    /// </summary>
+    private static async Task<int> RunMediaProbeTwiceAsync(string url)
+    {
+        var result = new Dictionary<string, object?> { ["url"] = url };
+        var service = new NovaDM.Media.YtDlpService();
+
+        try
+        {
+            var first = System.Diagnostics.Stopwatch.StartNew();
+            var info = await service.ProbeAsync(url).ConfigureAwait(false);
+            first.Stop();
+
+            var second = System.Diagnostics.Stopwatch.StartNew();
+            await service.ProbeAsync(url).ConfigureAwait(false);
+            second.Stop();
+
+            result["ok"] = true;
+            result["title"] = info.Title;
+            result["formats"] = info.Formats.Count;
+            result["firstMs"] = first.ElapsedMilliseconds;
+            result["secondMs"] = second.ElapsedMilliseconds;
+            result["cached"] = second.ElapsedMilliseconds * 4 < first.ElapsedMilliseconds;
+            Write(result);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
     }
 
     private static async Task<int> RunProbeAsync(string url)

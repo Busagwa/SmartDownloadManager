@@ -45,9 +45,21 @@ public sealed class YtDlpService
     }
 
     // ------------------------------------------------------------------ probe
+    /// <summary>
+    /// Probe results are reused briefly. Measuring the real thing showed the payload is small (8-150 KB) but
+    /// the round trip takes 8-13 s, so re-opening the same link paid that cost again for an answer that had
+    /// not changed. Ten minutes is long enough to cover "pick a quality, change my mind, come back".
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MediaInfo Info, DateTime At)> ProbeCache = new();
+    private static readonly TimeSpan ProbeCacheLifetime = TimeSpan.FromMinutes(10);
+
     /// <summary>Reads title, duration, thumbnail and every available format without downloading anything.</summary>
     public async Task<MediaInfo> ProbeAsync(string url, MediaNetworkOptions? network = null, CancellationToken ct = default)
     {
+        string cacheKey = url + "|" + (network?.CookiesFromBrowser ?? "") + "|" + (network?.UserAgent ?? "");
+        if (ProbeCache.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.At < ProbeCacheLifetime)
+            return cached.Info;
+
         var args = new List<string>
         {
             "--ignore-config", "--no-warnings", "--no-colors",
@@ -67,13 +79,18 @@ public sealed class YtDlpService
         try
         {
             using var doc = JsonDocument.Parse(result.StdOut);
-            return ParseInfo(url, doc.RootElement);
+            MediaInfo info = ParseInfo(url, doc.RootElement);
+            ProbeCache[cacheKey] = (info, DateTime.UtcNow);
+            return info;
         }
         catch (JsonException ex)
         {
             throw new MediaToolException("yt-dlp returned unreadable metadata: " + ex.Message);
         }
     }
+
+    /// <summary>Drops cached probe results, e.g. after the tools were updated.</summary>
+    public static void ClearProbeCache() => ProbeCache.Clear();
 
     private static MediaInfo ParseInfo(string url, JsonElement root)
     {

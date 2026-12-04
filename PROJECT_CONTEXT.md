@@ -1288,3 +1288,23 @@ App batch, in progress:
 **Remaining:** size/duration per candidate (HEAD + cache), per-site takeover toggle, and the rest of the app
 batch (probe payload, duplicates, connection override, folder per type, import/export, Store-aware first
 run, scheduler, proxy/auth, playlists).
+### APP 1 and APP 2 verified with a headless harness (2026-12-05)
+
+`NovaDM.exe --selftest-url <url>` runs the real prober with no window and writes `%TEMP%\novadm-selftest.json`,
+exiting 0 (file), 2 (rejected for a reason the user can act on) or 3 (unexpected). It exists because these
+rules could previously only be checked by clicking through the UI, which is how a broken one went unnoticed.
+It must run on the thread pool: blocking the UI thread deadlocked the probe's continuations.
+
+Results:
+
+| URL | Outcome |
+|---|---|
+| `https://example.com/` | `not_a_file`, `contentType: text/html`, message "That link is a web page, not a file..." |
+| `.../mov_bbb.mp4` | ok, 788,493 bytes, ranges supported |
+| GitHub `master.zip` | ok, chunked (-1 bytes), filename from Content-Disposition |
+
+`--selftest-media <url>` probes the same link twice to prove the new probe cache: **10,922 ms then 0 ms**.
+
+**APP 2 was re-scoped by measurement.** The backlog said the `-J` payload could reach 30 MB; measuring the
+bundled yt-dlp showed 8 KB (generic page) and 152 KB (YouTube, 53 formats). The real cost is latency, 8-13 s
+per probe, so the fix is a 10-minute cache of probe results rather than a smaller payload.
