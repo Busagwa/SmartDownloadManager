@@ -28,6 +28,14 @@ chrome.runtime.onInstalled.addListener(() => {
             contexts: ["link", "video", "audio"]
         });
 
+        // Always hands the page URL itself to NovaDM, so yt-dlp can resolve sites whose player exposes no
+        // media request at all (an obfuscated embed, for example).
+        chrome.contextMenus.create({
+            id: "novadm-send-page",
+            title: "Send this page to NovaDM (let NovaDM resolve it)",
+            contexts: ["page"]
+        });
+
         chrome.contextMenus.create({
             id: "novadm-download-detected",
             title: "Download the video on this page with NovaDM",
@@ -54,6 +62,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         return;
     }
 
+    if (info.menuItemId === "novadm-send-page") {
+        const pageUrl = info.pageUrl || tab?.url || "";
+        if (pageUrl) await promptFor(pageUrl, pageUrl);
+        return;
+    }
+
     if (info.menuItemId === "novadm-download-detected") {
         const target = typeof tab?.id === "number" ? bestFor(tab.id) : null;
         const pageUrl = info.pageUrl || tab?.url || "";
@@ -64,6 +78,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
 chrome.runtime.onStartup.addListener(() => {
     connectNative();
+});
+
+// Keyboard shortcut: send the page the user is looking at without hunting for the menu.
+chrome.commands.onCommand.addListener(async (command) => {
+    if (command !== "novadm-send-page") return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.url) await promptFor(tab.url, tab.url);
 });
 
 /** Ask NovaDM to show its floating prompt for a URL. Never throws. */

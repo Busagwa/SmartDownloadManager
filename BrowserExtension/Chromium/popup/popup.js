@@ -62,6 +62,20 @@ async function loadDetected() {
         return;
     }
 
+    // One click for the obvious case: the first item is the best-ranked candidate.
+    const best = document.getElementById("best");
+    if (best) {
+        best.hidden = false;
+        best.onclick = async () => {
+            const result = await chrome.runtime.sendMessage({
+                type: "sendDetected",
+                url: items[0].url,
+                pageUrl: tab?.url || items[0].url
+            });
+            best.textContent = result?.success ? "Sent to NovaDM." : "Could not send to NovaDM.";
+        };
+    }
+
     for (const item of items.slice(0, 8)) {
         const label = item.kind === "video" ? "Video: " : item.kind === "stream" ? "Stream: " : "File: ";
         const element = row(label + shorten(item.url));

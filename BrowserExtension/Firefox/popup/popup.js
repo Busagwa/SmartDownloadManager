@@ -88,6 +88,19 @@ async function loadDetected() {
         return;
     }
 
+    const bestButton = document.getElementById("best");
+    if (bestButton) {
+        bestButton.hidden = false;
+        bestButton.onclick = async () => {
+            const result = await browser.runtime.sendMessage({
+                type: "sendDetected",
+                url: items[0].url,
+                pageUrl: tab ? tab.url : items[0].url
+            });
+            bestButton.textContent = result && result.success ? "Sent to NovaDM." : "Could not send to NovaDM.";
+        };
+    }
+
     for (const item of items.slice(0, 8)) {
         const label = item.kind === "video" ? "Video: " : item.kind === "stream" ? "Stream: " : "File: ";
         const element = novadmRow(label + novadmShorten(item.url));

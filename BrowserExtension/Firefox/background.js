@@ -33,7 +33,13 @@ browser.runtime.onInstalled.addListener(() => {
         });
 
         browser.contextMenus.create({
-            id: "novadm-download-detected",
+            id: "novadm-send-page",
+        title: "Send this page to NovaDM (let NovaDM resolve it)",
+        contexts: ["page"]
+    });
+
+    browser.menus.create({
+        id: "novadm-download-detected",
             title: "Download the video on this page with NovaDM",
             contexts: ["page", "video", "audio"]
         });
@@ -50,6 +56,12 @@ browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === "novadm-download-link") {
         const url = info.linkUrl || info.srcUrl;
         return url ? novadmDownloadFor(url, info.pageUrl || tab?.url || url) : undefined;
+    }
+
+    if (info.menuItemId === "novadm-send-page") {
+        const pageUrl = info.pageUrl || (tab && tab.url) || "";
+        if (pageUrl) return novadmPromptFor(pageUrl, pageUrl);
+        return Promise.resolve(undefined);
     }
 
     if (info.menuItemId === "novadm-download-detected") {
@@ -90,6 +102,15 @@ function novadmDownloadFor(url, referer) {
         .then((response) => ({ success: Boolean(response && response.success), error: response?.errorCode ?? null }))
         .catch((error) => ({ success: false, error: String(error && error.message ? error.message : error) }));
 }
+
+// Keyboard shortcut: send the page the user is looking at.
+browser.commands.onCommand.addListener((command) => {
+    if (command !== "novadm-send-page") return undefined;
+    return browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+        const pageUrl = tab && tab.url ? tab.url : "";
+        return pageUrl ? novadmPromptFor(pageUrl, pageUrl) : undefined;
+    });
+});
 
 // Firefox resolves an onMessage listener by the Promise it returns, so every branch returns one.
 browser.runtime.onMessage.addListener((message, sender) => {
