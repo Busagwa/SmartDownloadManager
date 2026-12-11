@@ -18,6 +18,8 @@ public static class BrowserRegistry
     private const string ChromeRoot = @"Software\Google\Chrome\NativeMessagingHosts";
     private const string EdgeRoot = @"Software\Microsoft\Edge\NativeMessagingHosts";
     private const string OperaRoot = @"Software\Opera Software\Opera Stable\NativeMessagingHosts";
+    // Brave is Chromium but reads its own registry tree, not Chrome's.
+    private const string BraveRoot = @"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts";
     private const string FirefoxRoot = @"Software\Mozilla\NativeMessagingHosts";
 
     /// <summary>The registry path a browser reads, without the host name.</summary>
@@ -28,6 +30,7 @@ public static class BrowserRegistry
             BrowserTarget.Chrome => ChromeRoot,
             BrowserTarget.Edge => EdgeRoot,
             BrowserTarget.Opera => OperaRoot,
+            BrowserTarget.Brave => BraveRoot,
             BrowserTarget.Firefox => FirefoxRoot,
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Unknown browser target.")
         };

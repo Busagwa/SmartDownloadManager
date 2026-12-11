@@ -156,7 +156,7 @@ internal static class HostInvocationParser
         error = null;
         if (string.IsNullOrWhiteSpace(value))
         {
-            error = "Option '--browsers' requires a comma-separated list (chrome, edge, opera, firefox).";
+            error = "Option '--browsers' requires a comma-separated list (chrome, edge, opera, brave, firefox).";
             return false;
         }
 
@@ -164,7 +164,7 @@ internal static class HostInvocationParser
         {
             if (!BrowserTargets.TryParse(part, out BrowserTarget target))
             {
-                error = $"'{part}' is not a known browser. Use chrome, edge, opera or firefox.";
+                error = $"'{part}' is not a known browser. Use chrome, edge, opera, brave or firefox.";
                 return false;
             }
 

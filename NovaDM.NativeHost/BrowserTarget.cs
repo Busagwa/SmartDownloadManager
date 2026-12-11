@@ -6,14 +6,15 @@ public enum BrowserTarget
     Chrome,
     Edge,
     Opera,
+    Brave,
     Firefox
 }
 
 public static class BrowserTargets
 {
-    /// <summary>Chrome, Edge and Opera all use the Chromium manifest shape (allowed_origins).</summary>
+    /// <summary>Chrome, Edge, Opera and Brave all use the Chromium manifest shape (allowed_origins).</summary>
     public static bool IsChromium(BrowserTarget target) =>
-        target is BrowserTarget.Chrome or BrowserTarget.Edge or BrowserTarget.Opera;
+        target is BrowserTarget.Chrome or BrowserTarget.Edge or BrowserTarget.Opera or BrowserTarget.Brave;
 
     /// <summary>Stable lower-case name used on the command line and in manifest file names.</summary>
     public static string ToCliName(BrowserTarget target) => target switch
@@ -21,6 +22,7 @@ public static class BrowserTargets
         BrowserTarget.Chrome => "chrome",
         BrowserTarget.Edge => "edge",
         BrowserTarget.Opera => "opera",
+        BrowserTarget.Brave => "brave",
         BrowserTarget.Firefox => "firefox",
         _ => throw new ArgumentOutOfRangeException(nameof(target), target, "Unknown browser target.")
     };
@@ -32,6 +34,7 @@ public static class BrowserTargets
             case "chrome": target = BrowserTarget.Chrome; return true;
             case "edge": target = BrowserTarget.Edge; return true;
             case "opera": target = BrowserTarget.Opera; return true;
+            case "brave": target = BrowserTarget.Brave; return true;
             case "firefox": target = BrowserTarget.Firefox; return true;
             default: target = default; return false;
         }
@@ -42,6 +45,7 @@ public static class BrowserTargets
         BrowserTarget.Chrome,
         BrowserTarget.Edge,
         BrowserTarget.Opera,
+        BrowserTarget.Brave,
         BrowserTarget.Firefox
     };
 }

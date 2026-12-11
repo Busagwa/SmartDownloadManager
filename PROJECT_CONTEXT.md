@@ -1479,3 +1479,22 @@ The control run proves the proxy was the only possible route.
 
 **Still to do (second half of APP 4):** site authentication - 401/407 detection, a credential prompt, and a
 retry that keeps the password in memory only. The design covers it; not implemented yet.
+### Brave support (2026-12-11)
+
+Brave is Chromium, so there is **no separate extension and no Brave store**: Brave users install the Chrome Web
+Store listing (same id `cjfbmfigiapboicbadnhghadiechfeme`), which the host manifest already allowed. The only
+missing piece was the native host registration, because Brave reads its own registry tree rather than Chrome's.
+
+- `BrowserTarget.Brave` added; `IsChromium`, `ToCliName`, `TryParse` and `All` include it.
+- `BrowserRegistry.BraveRoot = Software\BraveSoftware\Brave-Browser\NativeMessagingHosts`.
+- The CLI message now says "chrome, edge, opera, brave or firefox", and `--register --browsers brave` works.
+
+Registered on this machine against the installed host:
+`HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.novadm.nativehost` ->
+`%LOCALAPPDATA%\NovaDM\NativeHost\com.novadm.nativehost.brave.json`, whose `allowed_origins` lists the sideload,
+Edge, Opera and Chrome ids.
+
+**Trap recorded:** a PowerShell edit that re-reads the file inside `WriteAllText` (instead of writing the edited
+string) silently discards the change. Any "applied" edit must be read back and asserted.
+
+Brave Beta/Dev/Nightly use different registry roots (`Brave-Browser-Beta`, ...); only Stable is registered today.
