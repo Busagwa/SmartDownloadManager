@@ -140,7 +140,7 @@ function novadmGetDetected(tabId) {
 
     return [...media.values()]
         .sort((a, b) => (b.rank - a.rank) || (b.at - a.at))
-        .map(({ url, rank, at }) => ({ url, at, kind: novadmKindFor(rank) }));
+        .map(({ url, rank, at, duration }) => ({ url, at, duration: duration ?? null, kind: novadmKindFor(rank) }));
 }
 
 function novadmBestFor(tabId) {
@@ -181,7 +181,7 @@ function novadmNoteVideoElements(tabId, elements) {
         const previous = media.get(key);
         const rank = bonus ? NOVADM_RANK_ELEMENT : NOVADM_RANK_CONTAINER;
         if (previous && previous.rank >= rank) continue;
-        media.set(key, { url: src, rank, at: Date.now() });
+        media.set(key, { url: src, rank, at: Date.now(), duration: Number.isFinite(element.duration) ? element.duration : null });
         while (media.size > NOVADM_MAX_PER_TAB) media.delete(media.keys().next().value);
     }
 

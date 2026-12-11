@@ -55,6 +55,42 @@ function novadmRow(text) {
     return element;
 }
 
+function novadmFormatDuration(seconds) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return "";
+    const total = Math.round(seconds);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const rest = total % 60;
+    return hours > 0
+        ? `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`
+        : `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+function novadmFormatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "";
+    const units = ["B", "KB", "MB", "GB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+    return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+const novadmSizeCache = new Map();
+async function novadmFillSize(element, url) {
+    try {
+        if (!novadmSizeCache.has(url)) {
+            const response = await fetch(url, { method: "HEAD", credentials: "include" });
+            const length = Number(response.headers.get("content-length"));
+            novadmSizeCache.set(url, Number.isFinite(length) && length > 0 ? length : null);
+        }
+        const text = novadmFormatBytes(novadmSizeCache.get(url));
+        if (text) element.append(" " + text);
+    }
+    catch {
+        // HEAD may be blocked; the item is still usable.
+    }
+}
+
 function novadmShorten(url) {
     try {
         const parsed = new URL(url);
@@ -103,7 +139,9 @@ async function loadDetected() {
 
     for (const item of items.slice(0, 8)) {
         const label = item.kind === "video" ? "Video: " : item.kind === "stream" ? "Stream: " : "File: ";
-        const element = novadmRow(label + novadmShorten(item.url));
+        const duration = novadmFormatDuration(item.duration);
+        const element = novadmRow(label + (duration ? duration + " · " : "") + novadmShorten(item.url));
+        void novadmFillSize(element, item.url);
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = "Send to NovaDM";

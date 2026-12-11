@@ -171,7 +171,7 @@ export function getDetected(tabId) {
 
     return [...media.values()]
         .sort((a, b) => (b.rank - a.rank) || (b.at - a.at))
-        .map(({ url, rank, at }) => ({ url, at, kind: kindFor(rank) }));
+        .map(({ url, rank, at, duration }) => ({ url, at, duration: duration ?? null, kind: kindFor(rank) }));
 }
 
 /** The URL to hand to NovaDM for this tab, or null when nothing was detected. */
@@ -228,7 +228,8 @@ export function noteVideoElements(tabId, elements) {
         const previous = media.get(key);
         const rank = bonus ? RANK_ELEMENT : RANK_CONTAINER;
         if (previous && previous.rank >= rank) continue;
-        media.set(key, { url: src, rank, at: Date.now() });
+        // Duration comes from the element itself, so the popup can show it without another request.
+        media.set(key, { url: src, rank, at: Date.now(), duration: Number.isFinite(element.duration) ? element.duration : null });
         while (media.size > MAX_PER_TAB) media.delete(media.keys().next().value);
     }
 

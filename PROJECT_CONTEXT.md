@@ -1393,3 +1393,22 @@ which is real work rather than an edit, so it moves to the next extension batch.
 
 Still waiting on: Opera (no contact at all - check the Conversation tab), the Edge listing description update,
 and the AMO icon.
+### EXT 5 done: duration and size in the popup (extension 0.5.1, built and held)
+
+- **Duration** comes from the `<video>` element the content script already reports, so it costs nothing: the
+  sniffer stores it with the entry and the popup renders `Video: 3:42 · name.mp4`.
+- **Size** is asked with a `HEAD` request per item (no body transferred), cached per URL for the popup's
+  lifetime; a server that blocks HEAD simply shows no size.
+
+Both browsers built as **0.5.1** and verified with the Firefox harness and the sniffer logic test. **Deliberately
+not uploaded yet**: 0.5.0 went into Edge, Chrome and AMO review on the same day, and stacking a second
+submission behind the first wastes the reviewers' queue. Upload 0.5.1 once 0.5.0 is approved - or use it for
+Opera, whose 0.5.0 upload failed with the recurring server-side 500.
+
+### Opera's 500 is back (2026-12-11)
+
+The 0.5.0 upload failed with `Upload error has occured: 500 Internal Server Error`, exactly as 0.4.2 did on
+30 November. That is Opera's backend, not the package: the same zip uploads and validates at Microsoft and
+Google. Opera still shows 0.4.2 awaiting moderation and has never replied in the Conversation tab, so the
+account is stuck on their side. Keep retrying at intervals and escalate through their published add-ons
+support channel if it stays stuck; a Conversation message asking them to reset the submission is already sent.
