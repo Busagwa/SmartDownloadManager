@@ -36,6 +36,10 @@ public partial class MainWindow : FluentWindow
     public MainWindow(DownloadCoordinator coordinator)
     {
         InitializeComponent();
+
+        // Version and packaging, so a user can tell at a glance whether the update landed.
+        VersionText.Text = BuildVersionText();
+        VersionText.ToolTip = "Click to copy the version";
         _coordinator = coordinator;
         Icon = IconFactory.Create(64);
 
@@ -267,6 +271,27 @@ public partial class MainWindow : FluentWindow
             System.Windows.MessageBox.Show(this, ex.Message, "Could not add the download",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private static string BuildVersionText()
+    {
+        var assembly = typeof(MainWindow).Assembly;
+        string version = System.Reflection.CustomAttributeExtensions
+            .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(assembly)?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString(3)
+            ?? "unknown";
+
+        // Drop any "+<commit>" build metadata: it is noise in a label.
+        int plus = version.IndexOf('+');
+        if (plus > 0) version = version[..plus];
+
+        string source = NovaDM.Services.PackagedProvisioning.IsPackaged ? "Microsoft Store" : "Standalone";
+        return $"Version {version}  ·  {source}";
+    }
+
+    private void VersionText_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        try { System.Windows.Clipboard.SetText(BuildVersionText()); } catch (Exception) { /* clipboard can be busy */ }
     }
 
     public void ShowFromTray()

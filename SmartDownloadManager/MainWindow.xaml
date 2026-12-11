@@ -94,8 +94,14 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <ListBox x:Name="CategoryList" Grid.Column="0" Margin="8,8,4,8" Background="Transparent"
-                     BorderThickness="0" SelectionChanged="CategoryList_SelectionChanged">
+            <Grid Grid.Column="0" Margin="8,8,4,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <ListBox x:Name="CategoryList" Grid.Row="0" Background="Transparent"
+                         BorderThickness="0" SelectionChanged="CategoryList_SelectionChanged">
                 <ListBoxItem Tag="All">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="Apps24" Margin="0,0,12,0" />
@@ -132,7 +138,12 @@
                         <TextBlock Text="Programs" />
                     </StackPanel>
                 </ListBoxItem>
-            </ListBox>
+                </ListBox>
+
+                <!-- Which build is running, so "did it update?" needs no About box. -->
+                <TextBlock x:Name="VersionText" Grid.Row="1" Margin="12,8,4,2" FontSize="11" Opacity="0.6"
+                           TextWrapping="Wrap" Cursor="Hand" MouseLeftButtonUp="VersionText_Click" />
+            </Grid>
 
             <Grid Grid.Column="1">
                 <DataGrid x:Name="DownloadsGrid" AutoGenerateColumns="False" IsReadOnly="True"

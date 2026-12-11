@@ -1523,3 +1523,13 @@ askedForSignIn true · askedHost 127.0.0.1 · status Completed · content NOVADM
 
 **Not implemented:** yt-dlp has no --username/--password yet (media downloads from a password-protected site),
 and NTLM/Negotiate/client certificates are out of scope by design. The proxy password path is separate and done.
+### Version label in the sidebar (from 0.10.0)
+
+The left panel shows `Version 0.10.0  ·  Standalone` (or `· Microsoft Store` in a packaged build) under the
+category list. It is read from the assembly's informational version with any `+commit` metadata stripped, so it
+answers "did the update actually install?" without an About box. Clicking it copies the text.
+
+Verified by UI Automation on the running build: the element's name is exactly `Version 0.10.0  ·  Standalone`.
+
+**Observation while testing:** at 150% scaling this 1180x680 window is taller than a 1280x800 screen, so the
+bottom of the sidebar falls off-screen. Not new, but worth a look when the window chrome is next touched.
