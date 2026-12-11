@@ -32,6 +32,7 @@ public static class SelfTest
     private const string PlaylistSwitch = "--selftest-playlist";
     private const string AddManySwitch = "--selftest-addmany";
     private const string ProxySwitch = "--selftest-proxy";
+    private const string AuthSwitch = "--selftest-auth";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -75,6 +76,7 @@ public static class SelfTest
         bool repair = args.Any(a => a.Equals(RepairSwitch, StringComparison.OrdinalIgnoreCase));
         bool addMany = args.Any(a => a.Equals(AddManySwitch, StringComparison.OrdinalIgnoreCase));
         bool proxyCheck = args.Any(a => a.Equals(ProxySwitch, StringComparison.OrdinalIgnoreCase));
+        bool authCheck = args.Any(a => a.Equals(AuthSwitch, StringComparison.OrdinalIgnoreCase));
 
         string? playlistFixture = null;
         for (int i = 0; i < args.Length; i++)
@@ -86,10 +88,16 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && playlistFixture is null) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && !authCheck && playlistFixture is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (authCheck)
+        {
+            exitCode = Task.Run(RunAuthCheckAsync).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (proxyCheck)
         {
             exitCode = Task.Run(RunProxyCheckAsync).GetAwaiter().GetResult();
@@ -136,6 +144,141 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves the authentication path: a local server answers 401 until the correct Basic credentials arrive.
+    /// The first add must raise AuthenticationRequiredException; after the credentials are registered the same
+    /// add must download the file.
+    /// </summary>
+    private static async Task<int> RunAuthCheckAsync()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-auth-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        const string payload = "NOVADM-AUTH-OK";
+        string expected = "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("user:pass"));
+
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        CancellationTokenSource? stop = null;
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            listener.Start();
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            stop = new CancellationTokenSource();
+
+            _ = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    System.Net.Sockets.TcpClient client;
+                    try { client = await listener.AcceptTcpClientAsync(stop.Token); }
+                    catch (Exception) { break; }
+
+                    _ = Task.Run(async () =>
+                    {
+                        using (client)
+                        {
+                            try
+                            {
+                                var stream = client.GetStream();
+                                var buffer = new byte[16384];
+                                int total = 0;
+                                while (total < buffer.Length)
+                                {
+                                    int read = await stream.ReadAsync(buffer.AsMemory(total), stop.Token);
+                                    if (read <= 0) break;
+                                    total += read;
+                                    if (System.Text.Encoding.ASCII.GetString(buffer, 0, total).Contains("\r\n\r\n")) break;
+                                }
+
+                                string head = System.Text.Encoding.ASCII.GetString(buffer, 0, total);
+                                bool authorized = head.Contains("authorization: " + expected, StringComparison.OrdinalIgnoreCase);
+
+                                if (!authorized)
+                                {
+                                    byte[] deny = System.Text.Encoding.ASCII.GetBytes(
+                                        "HTTP/1.1 401 Unauthorized\r\n" +
+                                        "WWW-Authenticate: Basic realm=\"NovaDM test\"\r\n" +
+                                        "Content-Length: 0\r\n" +
+                                        "Connection: close\r\n\r\n");
+                                    await stream.WriteAsync(deny, stop.Token);
+                                }
+                                else
+                                {
+                                    byte[] body = System.Text.Encoding.UTF8.GetBytes(payload);
+                                    byte[] ok = System.Text.Encoding.ASCII.GetBytes(
+                                        "HTTP/1.1 200 OK\r\n" +
+                                        "Content-Type: application/octet-stream\r\n" +
+                                        $"Content-Length: {body.Length}\r\n" +
+                                        "Connection: close\r\n\r\n");
+                                    await stream.WriteAsync(ok, stop.Token);
+                                    await stream.WriteAsync(body, stop.Token);
+                                }
+
+                                await stream.FlushAsync(stop.Token);
+                            }
+                            catch (Exception) { }
+                        }
+                    }, stop.Token);
+                }
+            }, stop.Token);
+
+            string url = $"http://127.0.0.1:{port}/file.bin";
+            var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "auth.db"));
+            await repository.InitializeAsync().ConfigureAwait(false);
+            var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
+
+            bool askedForSignIn = false;
+            string askedHost = "";
+            try
+            {
+                await manager.AddAsync(new AddDownloadRequest(url)).ConfigureAwait(false);
+            }
+            catch (AuthenticationRequiredException ex)
+            {
+                askedForSignIn = true;
+                askedHost = ex.Host;
+            }
+
+            result["askedForSignIn"] = askedForSignIn;
+            result["askedHost"] = askedHost;
+
+            SessionCredentials.Set("127.0.0.1", "user", "pass");
+            var item = await manager.AddAsync(new AddDownloadRequest(url)).ConfigureAwait(false);
+            manager.Start(item);
+
+            for (int i = 0; i < 60 && item.Status is DownloadStatus.Paused or DownloadStatus.Stopped or DownloadStatus.Queued
+                or DownloadStatus.Connecting or DownloadStatus.Downloading or DownloadStatus.Merging; i++)
+            {
+                await Task.Delay(250).ConfigureAwait(false);
+            }
+
+            result["status"] = item.Status.ToString();
+            string content = File.Exists(item.FullPath) ? await File.ReadAllTextAsync(item.FullPath).ConfigureAwait(false) : "";
+            result["content"] = content;
+
+            bool ok = askedForSignIn && item.Status == DownloadStatus.Completed && content == payload;
+            result["ok"] = ok;
+            Write(result);
+            return ok ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { SessionCredentials.Clear(); } catch { }
+            try { stop?.Cancel(); } catch { }
+            try { listener.Stop(); } catch { }
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

@@ -244,6 +244,24 @@ public partial class MainWindow : FluentWindow
             await _coordinator.AddAsync(result);
             _view.Refresh();
         }
+        catch (NovaDM.Engine.AuthenticationRequiredException auth)
+        {
+            // The site wants a sign-in. Ask once, keep the credentials in memory for this session, and retry.
+            if (!NovaDM.Views.CredentialsPrompt.TryAsk(this, auth.Host, out string userName, out string password))
+                return;
+
+            NovaDM.Engine.SessionCredentials.Set(auth.Host, userName, password);
+            try
+            {
+                await _coordinator.AddAsync(result);
+                _view.Refresh();
+            }
+            catch (Exception retry)
+            {
+                System.Windows.MessageBox.Show(this, retry.Message, "Could not add the download",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show(this, ex.Message, "Could not add the download",

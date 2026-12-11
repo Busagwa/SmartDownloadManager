@@ -1506,3 +1506,20 @@ Brave Beta/Dev/Nightly use different registry roots (`Brave-Browser-Beta`, ...);
   "Sent to NovaDM". Verified on Brave 159.1.101.63: **PASS**.
 
 Development target list is now Chrome, Edge, Opera, Brave, Firefox.
+### APP 4 second half: site sign-in (2026-12-11)
+
+- `AuthenticationRequiredException` (host, status, realm) replaces "Server returned 401" for both 401 and 407;
+  `HttpProber` raises it before anything else looks at the response.
+- `SessionCredentials` keeps host -> credential **in memory only**. `HttpRequestFactory.Create` attaches a Basic
+  Authorization header when one exists for that host, so the probe, every segment and the retry all inherit it.
+  Nothing is persisted, so a copied database cannot leak a password and a restart asks again.
+- UI: `Views/CredentialsPrompt` (code-built window) is shown by the Add dialog when a 401 arrives; on success the
+  credentials are registered and the add is retried once.
+- Verified by `--selftest-auth` against a local TCP server that answers 401 until the right Basic header arrives:
+
+```
+askedForSignIn true · askedHost 127.0.0.1 · status Completed · content NOVADM-AUTH-OK · ok true
+```
+
+**Not implemented:** yt-dlp has no --username/--password yet (media downloads from a password-protected site),
+and NTLM/Negotiate/client certificates are out of scope by design. The proxy password path is separate and done.

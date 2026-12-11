@@ -40,6 +40,61 @@ internal sealed class NotAFileException : Exception
     public string ContentType { get; }
 }
 
+/// <summary>
+/// The server (or the proxy) wants credentials. Carries the host and realm so the UI can ask for the right
+/// thing instead of showing "Server returned 401 Unauthorized."
+/// </summary>
+public sealed class AuthenticationRequiredException : Exception
+{
+    public AuthenticationRequiredException(string host, HttpStatusCode statusCode, string? realm)
+        : base(statusCode == HttpStatusCode.ProxyAuthenticationRequired
+            ? "The proxy needs a user name and password."
+            : $"\"{host}\" needs a sign-in before it will send the file.")
+    {
+        Host = host;
+        StatusCode = statusCode;
+        Realm = realm;
+    }
+
+    public string Host { get; }
+    public HttpStatusCode StatusCode { get; }
+    public string? Realm { get; }
+}
+
+/// <summary>
+/// Credentials for the current session only, keyed by host. Nothing here is written to the database: a
+/// copied downloads.db cannot leak a password, and a restart simply asks again.
+/// </summary>
+public static class SessionCredentials
+{
+    private static readonly Dictionary<string, NetworkCredential> Store = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object Gate = new();
+
+    public static void Set(string host, string userName, string password)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return;
+        lock (Gate) Store[host] = new NetworkCredential(userName ?? "", password ?? "");
+    }
+
+    public static bool TryGet(string host, out NetworkCredential credential)
+    {
+        credential = null!;
+        if (string.IsNullOrWhiteSpace(host)) return false;
+        lock (Gate) return Store.TryGetValue(host, out credential!);
+    }
+
+    public static bool Has(string host) => TryGet(host, out _);
+
+    public static void Clear()
+    {
+        lock (Gate) Store.Clear();
+    }
+
+    /// <summary>Base64 "user:password" for a Basic Authorization header.</summary>
+    public static string ToBasicHeader(NetworkCredential credential) =>
+        "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(credential.UserName + ":" + credential.Password));
+}
+
 internal static class HttpRequestFactory
 {
     public const string DefaultUserAgent =
@@ -57,6 +112,13 @@ internal static class HttpRequestFactory
             request.Headers.Referrer = referer;
         if (!string.IsNullOrWhiteSpace(item.Cookie))
             request.Headers.TryAddWithoutValidation("Cookie", item.Cookie);
+
+        // A sign-in the user already gave this session, for this host.
+        if (Uri.TryCreate(item.Url, UriKind.Absolute, out var target) &&
+            SessionCredentials.TryGet(target.Host, out var credential))
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", SessionCredentials.ToBasicHeader(credential));
+        }
 
         if (from.HasValue)
         {
@@ -92,6 +154,14 @@ internal static class HttpProber
             {
                 total = response.Content.Headers.ContentLength ?? -1;
                 ranges = false;
+            }
+            else if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.ProxyAuthenticationRequired)
+            {
+                string host = request.RequestUri?.Host ?? "";
+                string? realm = response.Headers.WwwAuthenticate
+                    .Select(h => h.Parameter is null ? null : h.Parameter.Trim('"'))
+                    .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p));
+                throw new AuthenticationRequiredException(host, response.StatusCode, realm);
             }
             else
             {
