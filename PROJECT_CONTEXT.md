@@ -1377,3 +1377,19 @@ to a donation page fits neither. Decision: **no donation UI in the Store build**
 and the account non-trader); a "Support NovaDM" link appears in Settings **only for the standalone build**,
 with a note that donations never unlock anything. Accepting donations without profit intent is not commercial
 activity, so the non-trader declaration stands; charging for features would require switching to trader.
+### Batch cut: app 0.9.0 and extension 0.5.0 (2026-12-11)
+
+**App 0.9.0** - `NovaDM-Setup-0.9.0.exe` (149.7 MB, sha256 `735BEAD0...`) and
+`NovaDM-0.9.0.0-x64.msix` (189 MB, `runFullTrust` only, MinVersion 10.0.22000). Contains the seven app batch
+items plus the damaged-tool repair, duplicate refusal, HTML rejection, probe cache, host auto-start and the
+Store-aware first run. Verified individually by `--selftest-*`; see `docs/store/RELEASE-NOTES-0.9.0.md`.
+
+**Extension 0.5.0** - `NovaDM-Chromium-0.5.0.zip`, `-sideload.zip`, `-opera.zip`, `NovaDM-Firefox-0.5.0.zip`.
+Contains EXT 1/2/4/6/7/8/9/10, the per-site takeover toggle and the actionable native-host message. Verified by
+the Firefox harness (`Sent to NovaDM`) and the sniffer logic test.
+
+**EXT 5 (size/duration per candidate) did not ship**: it needs HEAD requests per candidate plus popup layout,
+which is real work rather than an edit, so it moves to the next extension batch.
+
+Still waiting on: Opera (no contact at all - check the Conversation tab), the Edge listing description update,
+and the AMO icon.

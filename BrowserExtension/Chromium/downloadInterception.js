@@ -8,9 +8,13 @@
 import { sendNativeMessage } from "./nativeMessaging.js";
 
 const SETTING_KEY = "novadmTakeover";
+// Per-site overrides: { "example.com": false }. A site the user switched off keeps the browser's own
+// download behaviour, which is what people want on the one portal that will not work otherwise.
+const SITE_KEY = "novadmTakeoverSites";
 const pending = new Map();
 
 let takeoverEnabled = true;
+let siteOverrides = {};
 
 function browserApi() {
     return typeof browser !== "undefined" ? browser : chrome;
@@ -18,12 +22,52 @@ function browserApi() {
 
 export async function loadSettings() {
     try {
-        const stored = await browserApi().storage.local.get({ [SETTING_KEY]: true });
+        const stored = await browserApi().storage.local.get({ [SETTING_KEY]: true, [SITE_KEY]: {} });
         takeoverEnabled = stored[SETTING_KEY] !== false;
+        siteOverrides = stored[SITE_KEY] && typeof stored[SITE_KEY] === "object" ? stored[SITE_KEY] : {};
     } catch {
         takeoverEnabled = true;
+        siteOverrides = {};
     }
     return takeoverEnabled;
+}
+
+/** The host of a URL, or "" when it cannot be parsed. */
+function hostOf(url) {
+    try {
+        return new URL(url).hostname.toLowerCase();
+    }
+    catch {
+        return "";
+    }
+}
+
+/** Should this particular download be taken over? Global switch, then the per-site override. */
+export function isTakeoverEnabledFor(url) {
+    if (!takeoverEnabled) return false;
+    const host = hostOf(url);
+    return !(host && siteOverrides[host] === false);
+}
+
+export function getSiteTakeover(url) {
+    const host = hostOf(url);
+    if (!host) return { host: "", enabled: takeoverEnabled };
+    return { host, enabled: takeoverEnabled && siteOverrides[host] !== false, overridden: Object.hasOwn(siteOverrides, host) };
+}
+
+export async function setSiteTakeover(url, enabled) {
+    const host = hostOf(url);
+    if (!host) return getSiteTakeover(url);
+
+    if (enabled) delete siteOverrides[host];
+    else siteOverrides[host] = false;
+
+    try {
+        await browserApi().storage.local.set({ [SITE_KEY]: siteOverrides });
+    } catch {
+        // In-memory value still applies for this session.
+    }
+    return getSiteTakeover(url);
 }
 
 export async function setTakeover(enabled) {
@@ -59,7 +103,7 @@ async function handleCreated(download) {
     // Never fight our own traffic, or another extension's.
     if (download.byExtensionId) return;
 
-    if (!takeoverEnabled) {
+    if (!isTakeoverEnabledFor(normalized.url)) {
         pending.set(normalized.downloadId, normalized);
         return;
     }

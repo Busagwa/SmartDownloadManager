@@ -6,6 +6,10 @@
 
 const novadmPendingDownloads = new Map();
 const NOVADM_TAKEOVER_KEY = "novadmTakeover";
+// Per-site overrides: { "example.com": false }. A site switched off keeps the browser's own download
+// behaviour, which is what people want where takeover gets in the way.
+const NOVADM_SITES_KEY = "novadmTakeoverSites";
+let novadmSiteOverrides = {};
 
 let novadmTakeoverEnabled = true;
 
@@ -13,6 +17,8 @@ function novadmLoadSettings() {
     return browser.storage.local.get({ [NOVADM_TAKEOVER_KEY]: true })
         .then((stored) => {
             novadmTakeoverEnabled = stored[NOVADM_TAKEOVER_KEY] !== false;
+        const sites = stored[NOVADM_SITES_KEY];
+        novadmSiteOverrides = sites && typeof sites === "object" ? sites : {};
             return novadmTakeoverEnabled;
         })
         .catch(() => novadmTakeoverEnabled);
@@ -23,6 +29,44 @@ function novadmSetTakeover(enabled) {
     return browser.storage.local.set({ [NOVADM_TAKEOVER_KEY]: novadmTakeoverEnabled })
         .then(() => novadmTakeoverEnabled)
         .catch(() => novadmTakeoverEnabled);
+}
+
+function novadmHostOf(url) {
+    try {
+        return new URL(url).hostname.toLowerCase();
+    }
+    catch {
+        return "";
+    }
+}
+
+/** Global switch first, then the per-site override. */
+function novadmIsTakeoverEnabledFor(url) {
+    if (!novadmTakeoverEnabled) return false;
+    const host = novadmHostOf(url);
+    return !(host && novadmSiteOverrides[host] === false);
+}
+
+function novadmGetSiteTakeover(url) {
+    const host = novadmHostOf(url);
+    if (!host) return { host: "", enabled: novadmTakeoverEnabled };
+    return {
+        host,
+        enabled: novadmTakeoverEnabled && novadmSiteOverrides[host] !== false,
+        overridden: Object.prototype.hasOwnProperty.call(novadmSiteOverrides, host)
+    };
+}
+
+function novadmSetSiteTakeover(url, enabled) {
+    const host = novadmHostOf(url);
+    if (!host) return Promise.resolve(novadmGetSiteTakeover(url));
+
+    if (enabled) delete novadmSiteOverrides[host];
+    else novadmSiteOverrides[host] = false;
+
+    return browser.storage.local.set({ [NOVADM_SITES_KEY]: novadmSiteOverrides })
+        .then(() => novadmGetSiteTakeover(url))
+        .catch(() => novadmGetSiteTakeover(url));
 }
 
 function registerDownloadObservation() {
@@ -38,7 +82,7 @@ async function novadmHandleCreated(download) {
     if (!normalized) return;
     if (download.byExtensionId) return;
 
-    if (!novadmTakeoverEnabled) {
+    if (!novadmIsTakeoverEnabledFor(normalized.url)) {
         novadmPendingDownloads.set(normalized.downloadId, normalized);
         return;
     }

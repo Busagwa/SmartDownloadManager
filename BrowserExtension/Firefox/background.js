@@ -177,6 +177,14 @@ browser.runtime.onMessage.addListener((message, sender) => {
         return novadmDownloadFor(download.url, download.referrer || download.url);
     }
 
+    if (message && message.type === "getSiteTakeover") {
+        return Promise.resolve(novadmGetSiteTakeover(message.url || ""));
+    }
+
+    if (message && message.type === "setSiteTakeover") {
+        return novadmSetSiteTakeover(message.url || "", message.enabled !== false);
+    }
+
     if (message && message.type === "getSettings") {
         return novadmLoadSettings().then((takeover) => ({ takeover }));
     }

@@ -1,9 +1,11 @@
 import { connectNative, sendNativeMessage } from "./nativeMessaging.js";
 import {
     getPendingDownloads,
+    getSiteTakeover,
     ignoreDownload,
     loadSettings,
     registerDownloadObservation,
+    setSiteTakeover,
     setTakeover,
     takeDownload
 } from "./downloadInterception.js";
@@ -142,6 +144,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? getPageState(tabId)
             : { hasVideoElement: false, hasBlobOnly: false, hasIframe: false });
         return false;
+    }
+
+    if (message?.type === "getSiteTakeover") {
+        sendResponse(getSiteTakeover(message.url ?? ""));
+        return false;
+    }
+
+    if (message?.type === "setSiteTakeover") {
+        setSiteTakeover(message.url ?? "", message.enabled !== false).then((state) => sendResponse(state));
+        return true; // async response
     }
 
     if (message?.type === "novadm-capture") {

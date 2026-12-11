@@ -121,3 +121,24 @@ async function loadDetected() {
 }
 
 loadDetected();
+
+// ---------------------------------------------------------------- per-site takeover
+async function loadSiteTakeover() {
+    const row = document.getElementById("siteRow");
+    const box = document.getElementById("siteTakeover");
+    if (!row || !box) return;
+
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.url) return;
+
+    const state = await browser.runtime.sendMessage({ type: "getSiteTakeover", url: tab.url });
+    if (!state || !state.host) return;
+
+    row.hidden = false;
+    box.checked = state.enabled !== false;
+    box.onchange = async () => {
+        await browser.runtime.sendMessage({ type: "setSiteTakeover", url: tab.url, enabled: box.checked });
+    };
+}
+
+loadSiteTakeover();
