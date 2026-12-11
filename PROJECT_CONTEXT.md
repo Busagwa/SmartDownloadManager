@@ -1599,3 +1599,16 @@ in a Store build; then build 0.10.0 (installer + MSIX), write the notes, upload 
 - Priority is now also a **column** in the grid (converter shows High/Normal/Low), not just a context menu.
 
 Not yet done: push tag `v0.10.0`, GitHub release, and the four store uploads (operator actions).
+### Settings window: scroll + pinned footer (2026-12-11)
+
+`SizeToContent="Height"` with no scroll meant that at 150% scaling the form grew past the screen and the
+Save/Cancel row sat under the taskbar with no way to reach it. Now: fixed 640 height capped to
+`SystemParameters.WorkArea.Height - 40`, a `ScrollViewer` body and a pinned footer (Open logs / Cancel / Save)
+that is always visible. Verified by screenshot: scrollbar present, footer on screen, and the sidebar shows
+`Version 0.10.0 · Standalone`.
+
+Artifacts were rebuilt after this fix: installer sha256 `BD40FAA9...916775`, MSIX 0.10.0.0 rebuilt and
+validated (runFullTrust only). Tag `v0.10.0` force-updated to the commit containing the fix.
+
+**Trap recorded again:** `$t = $t.Replace(a,b) | ForEach-Object { ... }` reports the loop body even when the
+replace matched nothing. Assert with `.Contains` after writing, not with the pipeline.
