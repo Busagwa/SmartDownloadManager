@@ -163,3 +163,18 @@ extension id the native host trusts.
   automatically - the original reason for packaging at all.
 
 The IARC "Live Rating Notice" email needs no action: the ratings are generated and attached automatically.
+## Brave
+
+Brave is Chromium and has **no separate add-on store**: users install the Chrome Web Store listing, which uses
+the same extension id (`cjfbmfigiapboicbadnhghadiechfeme`) and is already allowed by the native host manifest.
+
+The one thing Brave needs that the other browsers do not is its own native messaging registration, because it
+reads `HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts` instead of Chrome's tree. NovaDM
+registers it automatically from 0.10.0; for older builds run:
+
+```
+NovaDM.NativeHost.exe --register --browsers brave --host-exe "%LOCALAPPDATA%\NovaDM\NativeHost\NovaDM.NativeHost.exe"
+```
+
+Brave must be restarted after the key is written. Verified on Brave 159.1.101.63: overlay appears, click sends
+the download and the app receives it ("Sent to NovaDM").
