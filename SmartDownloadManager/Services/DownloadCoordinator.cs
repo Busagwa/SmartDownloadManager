@@ -22,6 +22,9 @@ public sealed record AddDownloadResult(
     public string? Referer { get; init; }
     public string? Cookie { get; init; }
     public string? UserAgent { get; init; }
+
+    /// <summary>Set when the user picked entries from a playlist; each becomes its own paused item.</summary>
+    public IReadOnlyList<NovaDM.Engine.AddDownloadRequest>? Batch { get; init; }
 }
 
 public sealed class MediaJobSpec
@@ -62,6 +65,8 @@ public sealed class DownloadCoordinator
     public int DefaultSegments { get => _manager.DefaultSegments; set => _manager.DefaultSegments = Math.Clamp(value, 1, 16); }
     /// <summary>Optional folder per file type; empty entries fall back to DefaultDirectory.</summary>
     public Dictionary<NovaDM.Helpers.FileCategory, string> CategoryDirectories => _manager.CategoryDirectories;
+
+    public Task<(int Added, int Skipped)> AddManyAsync(IEnumerable<AddDownloadRequest> requests) => _manager.AddManyAsync(requests);
 
     public Task<int> ExportListAsync(string path) => _manager.ExportListAsync(path);
     public Task<(int Added, int Skipped)> ImportListAsync(string path) => _manager.ImportListAsync(path);
@@ -134,6 +139,20 @@ public sealed class DownloadCoordinator
     // ------------------------------------------------------------ add
     public async Task AddAsync(AddDownloadResult r)
     {
+        // Playlist selection: insert every pick as its own paused item, then start them if asked. No probe
+        // here - the flat dump already gave us the URLs and each job probes when it starts.
+        if (r.Batch is { Count: > 0 } batch)
+        {
+            (int added, _) = await _manager.AddManyAsync(batch);
+            if (added > 0 && r.StartNow)
+            {
+                var picked = new HashSet<string>(batch.Select(b => b.Url), StringComparer.OrdinalIgnoreCase);
+                foreach (var queued in Downloads.Where(i => picked.Contains(i.Url)).ToList())
+                    _manager.Start(queued);
+            }
+            return;
+        }
+
         if (!r.IsMedia)
         {
             await _manager.AddAsync(new AddDownloadRequest(r.Url)

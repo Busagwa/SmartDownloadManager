@@ -1,4 +1,4 @@
-﻿<ui:FluentWindow x:Class="NovaDM.Views.AddDownloadWindow"
+<ui:FluentWindow x:Class="NovaDM.Views.AddDownloadWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -49,6 +49,21 @@
                 </Grid>
             </Border>
 
+            <Border x:Name="PlaylistCard" Visibility="Collapsed" Margin="0,10,0,0" Padding="12" CornerRadius="8"
+                    Background="#14FFFFFF">
+                <StackPanel>
+                    <TextBlock x:Name="PlaylistSummary" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+                        <ui:Button Content="Select all" Margin="0,0,6,0" Click="PlaylistAll_Click" />
+                        <ui:Button Content="Select none" Margin="0,0,6,0" Click="PlaylistNone_Click" />
+                        <ui:Button Content="First 10" Click="PlaylistFirstTen_Click" />
+                    </StackPanel>
+                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="PlaylistList" />
+                    </ScrollViewer>
+                    <TextBlock x:Name="PlaylistCount" Opacity="0.75" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
             <TextBlock Text="Save to" FontWeight="SemiBold" Margin="0,16,0,6" />
             <Grid>
                 <Grid.ColumnDefinitions>

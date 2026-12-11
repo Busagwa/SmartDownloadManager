@@ -1,4 +1,4 @@
-﻿using NovaDM.Helpers;
+using NovaDM.Helpers;
 using NovaDM.Media;
 using NovaDM.Services;
 using System.IO;
@@ -22,6 +22,9 @@ public partial class AddDownloadWindow : FluentWindow
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private CancellationTokenSource? _cts;
     private MediaInfo? _info;
+    private readonly List<(MediaPlaylistEntry Entry, CheckBox Box)> _picks = new();
+    private const int PlaylistDefaultPick = 10;
+    private const int PlaylistCeiling = 100;
     private bool _isMedia;
     private string _analyzedUrl = "";
 
@@ -139,6 +142,9 @@ public partial class AddDownloadWindow : FluentWindow
     // ------------------------------------------------------------ result panels
     private void ShowDirect(string url, string message)
     {
+        PlaylistCard.Visibility = Visibility.Collapsed;
+        _picks.Clear();
+        PlaylistList.Children.Clear();
         _isMedia = false;
         _info = null;
         _analyzedUrl = url;
@@ -179,8 +185,93 @@ public partial class AddDownloadWindow : FluentWindow
 
         MediaCard.Visibility = Visibility.Visible;
         SegmentsPanel.Visibility = Visibility.Collapsed;
+
+        if (info.IsPlaylist && info.PlaylistEntries.Count > 0)
+        {
+            ShowPlaylist(info);
+            SetStatus($"This link contains {info.PlaylistEntryCount} video(s); {info.PlaylistEntries.Count} can be queued.");
+            return;
+        }
+
+        PlaylistCard.Visibility = Visibility.Collapsed;
         SetStatus($"Found {info.Formats.Count} formats" + (string.IsNullOrEmpty(info.Extractor) ? "." : $" ({info.Extractor})."));
         SetButtons(true);
+    }
+
+    /// <summary>
+    /// Fills the selection list. Defaults to the first ten: the common case is "the next few episodes", and
+    /// nobody should be able to queue a 500-video channel with one click.
+    /// </summary>
+    private void ShowPlaylist(MediaInfo info)
+    {
+        _picks.Clear();
+        PlaylistList.Children.Clear();
+
+        int index = 0;
+        foreach (var entry in info.PlaylistEntries)
+        {
+            var box = new CheckBox
+            {
+                IsChecked = index < PlaylistDefaultPick,
+                Margin = new Thickness(0, 2, 0, 2),
+                Content = FormatPlaylistLabel(entry, index + 1)
+            };
+            box.Checked += (_, _) => UpdatePlaylistCount();
+            box.Unchecked += (_, _) => UpdatePlaylistCount();
+
+            PlaylistList.Children.Add(box);
+            _picks.Add((entry, box));
+            index++;
+        }
+
+        PlaylistSummary.Text = info.PlaylistSkippedCount > 0
+            ? $"{info.Title} - {info.PlaylistEntries.Count} of {info.PlaylistEntryCount} entries can be queued ({info.PlaylistSkippedCount} had no usable link)."
+            : $"{info.Title} - {info.PlaylistEntryCount} entries.";
+
+        PlaylistCard.Visibility = Visibility.Visible;
+        UpdatePlaylistCount();
+    }
+
+    private static string FormatPlaylistLabel(MediaPlaylistEntry entry, int number)
+    {
+        string duration = entry.Duration is { } d ? "  " + FormatDuration(d) : "";
+        return $"{number}. {entry.Title}{duration}";
+    }
+
+    private void UpdatePlaylistCount()
+    {
+        int selected = _picks.Count(p => p.Box.IsChecked == true);
+
+        if (selected > PlaylistCeiling)
+        {
+            PlaylistCount.Text = $"{selected} selected - queue at most {PlaylistCeiling} at a time.";
+            NowButton.IsEnabled = false;
+            LaterButton.IsEnabled = false;
+            return;
+        }
+
+        PlaylistCount.Text = $"{selected} of {_picks.Count} selected";
+        NowButton.IsEnabled = selected > 0;
+        LaterButton.IsEnabled = selected > 0;
+        NowButton.Content = selected > 0 ? $"Download now ({selected})" : "Download now";
+    }
+
+    private void PlaylistAll_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var pick in _picks) pick.Box.IsChecked = true;
+        UpdatePlaylistCount();
+    }
+
+    private void PlaylistNone_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var pick in _picks) pick.Box.IsChecked = false;
+        UpdatePlaylistCount();
+    }
+
+    private void PlaylistFirstTen_Click(object sender, RoutedEventArgs e)
+    {
+        for (int i = 0; i < _picks.Count; i++) _picks[i].Box.IsChecked = i < PlaylistDefaultPick;
+        UpdatePlaylistCount();
     }
 
     private static long EstimateBytes(MediaInfo info, int height)
@@ -231,10 +322,43 @@ public partial class AddDownloadWindow : FluentWindow
             return;
         }
 
+        int segmentCount = SegmentsBox.SelectedItem is int segments ? segments : 8;
+
+        // Playlist: hand back the selected entries as a batch. Nothing is probed here; each item is queued
+        // paused and probes when it starts.
+        if (PlaylistCard.Visibility == Visibility.Visible && _picks.Count > 0)
+        {
+            var chosen = _picks.Where(p => p.Box.IsChecked == true).Select(p => p.Entry).ToList();
+            if (chosen.Count == 0)
+            {
+                SetStatus("Select at least one entry, or use Select all.", error: true);
+                return;
+            }
+            if (chosen.Count > PlaylistCeiling)
+            {
+                SetStatus($"Queue at most {PlaylistCeiling} entries at a time ({chosen.Count} selected).", error: true);
+                return;
+            }
+
+            Result = new AddDownloadResult(
+                false, _analyzedUrl, folder, segmentCount, startNow, _info, null, false, "mp3")
+            {
+                Batch = chosen
+                    .Select(entry => new NovaDM.Engine.AddDownloadRequest(entry.Url)
+                    {
+                        SaveDirectory = folder,
+                        Segments = segmentCount
+                    })
+                    .ToList()
+            };
+            DialogResult = true;
+            return;
+        }
+
         var quality = QualityBox.SelectedItem as QualityOption;
         Result = new AddDownloadResult(
             _isMedia, _analyzedUrl, folder,
-            SegmentsBox.SelectedItem is int segments ? segments : 8,
+            segmentCount,
             startNow, _info,
             quality?.MaxHeight, quality?.AudioOnly ?? false, quality?.AudioFormat ?? "mp3");
         DialogResult = true;

@@ -209,6 +209,72 @@ public sealed class DownloadManager
         return item;
     }
 
+    /// <summary>
+    /// Adds many links at once, as paused items and **without probing**. Used by playlist selection: probing a
+    /// hundred entries would mean a hundred yt-dlp processes, while `DownloadJob.PrepareAsync` already probes
+    /// when each download starts. Duplicates (already in the list, or repeated inside the batch) are skipped.
+    /// </summary>
+    public async Task<(int Added, int Skipped)> AddManyAsync(IEnumerable<AddDownloadRequest> requests, CancellationToken ct = default)
+    {
+        int added = 0, skipped = 0;
+        var planned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var request in requests)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (!Uri.TryCreate(request.Url?.Trim(), UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                skipped++;
+                continue;
+            }
+
+            string absolute = uri.AbsoluteUri;
+
+            lock (_gate)
+            {
+                bool exists = _items.Any(i =>
+                    !string.Equals(i.Status.ToString(), "Error", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(i.Url, absolute, StringComparison.OrdinalIgnoreCase));
+                if (exists) { skipped++; continue; }
+            }
+
+            if (!planned.Add(absolute)) { skipped++; continue; }
+
+            string directory = string.IsNullOrWhiteSpace(request.SaveDirectory) ? DefaultDirectory : request.SaveDirectory;
+            string name = string.IsNullOrWhiteSpace(request.FileName)
+                ? FileNameHelper.Sanitize(Uri.UnescapeDataString(Path.GetFileName(uri.LocalPath)))
+                : FileNameHelper.Sanitize(request.FileName);
+            if (string.IsNullOrWhiteSpace(name)) name = "download";
+
+            var item = new DownloadItem
+            {
+                Url = absolute,
+                SaveDirectory = directory,
+                Referer = request.Referer,
+                Cookie = request.Cookie,
+                UserAgent = request.UserAgent,
+                MaxSegments = Math.Clamp(request.Segments ?? DefaultSegments, 1, 16),
+                DateAdded = DateTime.UtcNow,
+                Status = DownloadStatus.Paused
+            };
+
+            item.FileName = FileNameHelper.GetUniqueName(directory, name, candidate =>
+            {
+                string full = Path.Combine(directory, candidate);
+                lock (_gate) return _items.Any(i => string.Equals(i.FullPath, full, StringComparison.OrdinalIgnoreCase));
+            });
+
+            item.Id = await _repo.InsertAsync(item).ConfigureAwait(false);
+            lock (_gate) _items.Add(item);
+            RunOnUi(() => Downloads.Add(item));
+            added++;
+        }
+
+        return (added, skipped);
+    }
+
     /// <summary>Queues the item (also used for Resume).</summary>
     public void Start(DownloadItem item)
     {

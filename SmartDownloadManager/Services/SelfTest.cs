@@ -30,6 +30,7 @@ public static class SelfTest
     private const string ListSwitch = "--selftest-list";
     private const string RepairSwitch = "--selftest-toolrepair";
     private const string PlaylistSwitch = "--selftest-playlist";
+    private const string AddManySwitch = "--selftest-addmany";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -71,6 +72,7 @@ public static class SelfTest
         bool folders = args.Any(a => a.Equals(FolderSwitch, StringComparison.OrdinalIgnoreCase));
         bool list = args.Any(a => a.Equals(ListSwitch, StringComparison.OrdinalIgnoreCase));
         bool repair = args.Any(a => a.Equals(RepairSwitch, StringComparison.OrdinalIgnoreCase));
+        bool addMany = args.Any(a => a.Equals(AddManySwitch, StringComparison.OrdinalIgnoreCase));
 
         string? playlistFixture = null;
         for (int i = 0; i < args.Length; i++)
@@ -82,10 +84,16 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && playlistFixture is null) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && playlistFixture is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (addMany)
+        {
+            exitCode = Task.Run(RunAddManyCheckAsync).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (playlistFixture is not null)
         {
             exitCode = Task.Run(() => RunPlaylistParseCheck(playlistFixture)).GetAwaiter().GetResult();
@@ -123,6 +131,63 @@ public static class SelfTest
     }
 
     /// <summary>
+    /// Proves the playlist queue path: three links where one repeats inside the batch and one is not a URL.
+    /// Two items must be inserted, paused, without any network access.
+    /// </summary>
+    private static async Task<int> RunAddManyCheckAsync()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-addmany-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "selftest.db"));
+            repository.InitializeAsync().GetAwaiter().GetResult();
+            var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
+
+            var requests = new[]
+            {
+                new AddDownloadRequest("https://example.com/one.mp4"),
+                new AddDownloadRequest("https://example.com/two.mp4"),
+                new AddDownloadRequest("https://example.com/one.mp4"),   // duplicate inside the batch
+                new AddDownloadRequest("not-a-url")                      // rejected
+            };
+
+            (int added, int skipped) = await manager.AddManyAsync(requests).ConfigureAwait(false);
+            var items = manager.Downloads.ToList();
+
+            result["added"] = added;
+            result["skipped"] = skipped;
+            result["count"] = items.Count;
+            result["statuses"] = items.Select(i => i.Status.ToString()).Distinct().ToList();
+            result["names"] = items.Select(i => i.FileName).ToList();
+
+            bool ok = added == 2
+                && skipped == 2
+                && items.Count == 2
+                && items.All(i => i.Status == DownloadStatus.Paused)
+                && items.Select(i => i.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 2;
+
+            result["ok"] = ok;
+            Write(result);
+            return ok ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
+    }
+
+    /// <summary>
     /// Parses a saved flat-playlist dump and asserts the rules from docs/design/playlists.md: webpage_url wins,
     /// an absolute url is accepted, a bare id and a missing url are skipped and counted.
     /// </summary>
@@ -148,6 +213,32 @@ public static class SelfTest
                 && info.PlaylistEntries[0].Url == "https://www.youtube.com/watch?v=a1"
                 && info.PlaylistEntries[1].Url == "https://example.com/v/2"
                 && info.PlaylistEntries[0].Duration?.TotalSeconds == 125;
+
+            // The whole point of the parser is that its entries can be queued: prove that here too, so the
+            // parser and the batch insert cannot drift apart.
+            string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-plqueue-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                Directory.CreateDirectory(workDirectory);
+                var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "q.db"));
+                repository.InitializeAsync().GetAwaiter().GetResult();
+                var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
+
+                var requests = info.PlaylistEntries
+                    .Select(e => new AddDownloadRequest(e.Url) { SaveDirectory = workDirectory })
+                    .ToList();
+
+                (int queued, int skipped) = manager.AddManyAsync(requests).GetAwaiter().GetResult();
+                result["queued"] = queued;
+                result["queueSkipped"] = skipped;
+                result["queuedStatuses"] = manager.Downloads.Select(i => i.Status.ToString()).Distinct().ToList();
+
+                ok = ok && queued == 2 && manager.Downloads.All(i => i.Status == DownloadStatus.Paused);
+            }
+            finally
+            {
+                try { Directory.Delete(workDirectory, true); } catch { }
+            }
 
             result["ok"] = ok;
             Write(result);
@@ -298,7 +389,7 @@ public static class SelfTest
             Directory.CreateDirectory(videoFolder);
 
             var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "selftest.db"));
-            await repository.InitializeAsync().ConfigureAwait(false);
+            repository.InitializeAsync().GetAwaiter().GetResult();
             var manager = new DownloadManager(repository) { DefaultDirectory = defaultFolder, Headless = true };
             manager.CategoryDirectories[NovaDM.Helpers.FileCategory.Video] = videoFolder;
 
@@ -344,7 +435,7 @@ public static class SelfTest
         {
             Directory.CreateDirectory(workDirectory);
             var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "selftest.db"));
-            await repository.InitializeAsync().ConfigureAwait(false);
+            repository.InitializeAsync().GetAwaiter().GetResult();
             var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
 
             var request = new AddDownloadRequest(url) { StartImmediately = false };

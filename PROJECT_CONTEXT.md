@@ -1431,3 +1431,26 @@ items paused without probing - `DownloadJob.PrepareAsync` already probes when ea
 **Order decision for the deferred batch:** playlists first, then proxy/auth, then scheduler. Rationale in the
 design doc: playlists touch a new path and cannot break single downloads; proxy is contained to
 `HttpRequestFactory`; the scheduler changes queue semantics for every existing user and needs its own plan.
+### APP 5 playlists: feature complete (2026-12-11)
+
+Built on top of the parsed entries:
+
+- `DownloadManager.AddManyAsync` inserts picks **paused and without probing** (a 100-entry playlist would
+  otherwise mean 100 yt-dlp processes); duplicates - already queued or repeated inside the batch - are skipped,
+  and each name is made unique on disk.
+- Dialog: `PlaylistCard` with a checkbox per entry (title + duration), *Select all / none / First 10*, first ten
+  checked by default, a live "N of M selected" line and a `Download now (N)` label. More than 100 selected
+  disables both buttons and explains why.
+- `AddDownloadResult.Batch` carries the picks; `DownloadCoordinator.AddAsync` queues them and, when the user
+  asked to start now, starts exactly those items.
+- The panel only appears for `IsPlaylist`; a single video or a direct file behaves exactly as before, and
+  switching the URL back to a normal link hides the panel again.
+
+Verified end to end offline by `--selftest-playlist` on `build/verify/fixtures/playlist-flat.json`:
+parse (4 declared / 2 usable / 2 skipped) **and** queue (`queued 2`, statuses `Paused`). `--selftest-addmany`
+covers the batch rules separately (duplicates and invalid URLs skipped).
+
+**Not yet verified:** the dialog's appearance with a real playlist URL - needs a live playlist or a manual
+look. Everything below the UI is proven.
+
+**Next in this batch:** proxy/auth (APP 4), then the scheduler (APP 3) with its own design doc.
