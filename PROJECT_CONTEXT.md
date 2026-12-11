@@ -1590,3 +1590,12 @@ toolrepair ok · addmany ok · list ok · folders ok · schedule ok · proxy ok 
 
 Pending before the Friday release: manual look at the playlist dialog, the schedule dialog and the version label
 in a Store build; then build 0.10.0 (installer + MSIX), write the notes, upload extension 0.5.1.
+### 0.10.0 built (2026-12-11)
+
+- `build\dist\NovaDM-Setup-0.10.0.exe` - 149.7 MB, sha256 `154AFC5B...78E3F` (+ `.sha256.txt`).
+- `build\dist\NovaDM-0.10.0.0-x64.msix` - 189 MB, `runFullTrust` only, MinVersion 10.0.22000, validated.
+- Notes: `docs/store/RELEASE-NOTES-0.10.0.md`. Extension 0.5.1 packages were built earlier and are held until
+  0.5.0 clears in the stores.
+- Priority is now also a **column** in the grid (converter shows High/Normal/Low), not just a context menu.
+
+Not yet done: push tag `v0.10.0`, GitHub release, and the four store uploads (operator actions).

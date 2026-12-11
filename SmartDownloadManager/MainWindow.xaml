@@ -10,6 +10,7 @@
 
     <Window.Resources>
         <conv:FileGlyphConverter x:Key="FileGlyph" />
+        <conv:PriorityConverter x:Key="PriorityText" />
 
         <Style x:Key="CellText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
