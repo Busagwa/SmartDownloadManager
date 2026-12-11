@@ -1,3 +1,4 @@
+using NovaDM.Helpers;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -70,10 +71,29 @@ public sealed class YtDlpService
         args.Add(url);
 
         var result = await ProcessRunner.RunCaptureAsync(ToolLocator.YtDlpPath, args, ct);
+
+        // A damaged exe reports "Could not load PyInstaller's embedded PKG archive" and fails every probe.
+        // The packaged copy is intact, so restore it and try once more before bothering the user.
+        if (result.ExitCode != 0 && ToolRepair.LooksLikeDamagedExecutable(result.ExitCode, result.StdOut, result.StdErr))
+        {
+            MediaToolLog.WriteFailure("yt-dlp", "probe-damaged", result.ExitCode, result.StdErr);
+            if (ToolRepair.TryRestoreFromPackage("yt-dlp.exe"))
+            {
+                result = await ProcessRunner.RunCaptureAsync(ToolLocator.YtDlpPath, args, ct);
+            }
+        }
+
         if (result.ExitCode != 0)
         {
             MediaToolLog.WriteFailure("yt-dlp", "probe", result.ExitCode, result.StdErr);
-            throw new MediaToolException(DescribeProbeFailure(result.ExitCode, result.StdErr));
+            string reason = DescribeProbeFailure(result.ExitCode, result.StdErr);
+            if (ToolRepair.LooksLikeDamagedExecutable(result.ExitCode, result.StdOut, result.StdErr))
+            {
+                reason = "The video tool (yt-dlp) is damaged and could not be repaired automatically. " +
+                         "Open Settings and click \"Update video tools\", or delete " +
+                         Path.Combine(AppPaths.DataDirectory, "Tools", "yt-dlp.exe") + " and reopen NovaDM.";
+            }
+            throw new MediaToolException(reason);
         }
 
         try

@@ -30,6 +30,15 @@ function novadmDescribeError(response) {
     if (code === "app_not_running") return "NovaDM is not running - open it once, then click again";
     if (code === "desktop_timeout" || code === "desktop_unavailable") return "NovaDM did not answer - is it still starting?";
     if (code === "request_failed") return "NovaDM could not complete that request";
+    // The browser could not find the native host at all: NovaDM is not installed, or it has never been
+    // opened (the host registration is written on first run). No amount of retrying fixes that, so say what
+    // to do instead of repeating the browser's internal error.
+    if (/native messaging host not found/i.test(code)) {
+        return "NovaDM is not installed, or has not been opened yet - install it and start it once";
+    }
+    if (/forbidden/i.test(code)) {
+        return "This browser is blocking NovaDM - restart it after installing NovaDM";
+    }
     return code ? "NovaDM: " + code : "NovaDM did not answer";
 }
 try { document.documentElement.setAttribute("data-novadm-overlay", state); } catch (error) { /* ignore */ }

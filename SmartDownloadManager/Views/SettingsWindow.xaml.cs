@@ -19,6 +19,12 @@ public partial class SettingsWindow : FluentWindow
         _coordinator = coordinator;
 
         FolderBox.Text = coordinator.DefaultDirectory;
+
+        // The Store listing must stay free of commerce (see docs/store/donations.md): the support link is only
+        // shown for the standalone build, where it is a project link rather than a Store transaction.
+        bool packaged = Services.PackagedProvisioning.IsPackaged;
+        SupportLink.Visibility = packaged ? Visibility.Collapsed : Visibility.Visible;
+        SupportNote.Visibility = packaged ? Visibility.Collapsed : Visibility.Visible;
         VideoFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Video);
         MusicFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Music);
         DocumentsFolderBox.Text = GetTyped(coordinator, NovaDM.Helpers.FileCategory.Documents);

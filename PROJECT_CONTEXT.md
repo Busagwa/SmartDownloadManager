@@ -1351,3 +1351,29 @@ backup still loads.
 **Batch boundary reached.** The app batch is complete: APP 1, 2, 6, 7 (already existed), 8, 9, 10. APP 3
 (scheduler/priority), APP 4 (proxy/auth) and APP 5 (playlists) are deliberately left for the next release -
 each is a new engine concept plus UI, not an edit.
+### Two user reports diagnosed and fixed (2026-12-06)
+
+**1. "yt-dlp failed (exit code -1): Could not load PyInstaller's embedded PKG archive".** That is a damaged
+`%LOCALAPPDATA%\NovaDM\Tools\yt-dlp.exe` - a truncated copy, a disk problem, or antivirus rewriting the file.
+Because the per-user copy outranks the packaged one (it must, so updates can replace it in an MSIX install), a
+damaged user copy shadowed a perfectly good package copy and every video download failed.
+
+- `ToolRepair` rejects implausible files by size (yt-dlp >= 1 MB, ffmpeg >= 5 MB), so a truncated file can no
+  longer shadow a good copy, and restores the packaged copy over the user copy atomically (temp + move).
+- `YtDlpService` recognises the damaged-executable signature, repairs, and retries once. If the retry still
+  fails the message names the fix: Settings -> "Update video tools", or delete the file and reopen.
+- Verified by `--selftest-toolrepair`: broken copy rejected, good copy accepted, repair restored 1,200,000 bytes.
+
+**2. Extension toast "NovaDM: Specified native messaging host not found."** The browser could not find the
+native host at all: NovaDM is not installed, or has never been opened (the host is registered on first run).
+No retry can fix that, so both overlays and both popups now say: "NovaDM is not installed, or has not been
+opened yet - install it and start it once". The `forbidden` case says to restart the browser.
+
+### Donations: policy answer recorded (docs/store/donations.md)
+
+Store policy 10.8.1 requires the Microsoft payment request API **or a secure third-party purchase API** for
+voluntary donations, and the in-product purchase API if anything digital is given in return. A bare hyperlink
+to a donation page fits neither. Decision: **no donation UI in the Store build** (keeps certification valid
+and the account non-trader); a "Support NovaDM" link appears in Settings **only for the standalone build**,
+with a note that donations never unlock anything. Accepting donations without profit intent is not commercial
+activity, so the non-trader declaration stands; charging for features would require switching to trader.

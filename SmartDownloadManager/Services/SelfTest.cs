@@ -28,6 +28,7 @@ public static class SelfTest
     private const string DuplicateSwitch = "--selftest-duplicate";
     private const string FolderSwitch = "--selftest-folders";
     private const string ListSwitch = "--selftest-list";
+    private const string RepairSwitch = "--selftest-toolrepair";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -68,11 +69,18 @@ public static class SelfTest
 
         bool folders = args.Any(a => a.Equals(FolderSwitch, StringComparison.OrdinalIgnoreCase));
         bool list = args.Any(a => a.Equals(ListSwitch, StringComparison.OrdinalIgnoreCase));
+        bool repair = args.Any(a => a.Equals(RepairSwitch, StringComparison.OrdinalIgnoreCase));
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (repair)
+        {
+            exitCode = Task.Run(RunToolRepairCheck).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (list)
         {
             exitCode = Task.Run(RunListRoundTripAsync).GetAwaiter().GetResult();
@@ -95,6 +103,62 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves the damaged-tool repair: a broken file in the user folder must be judged implausible, and must be
+    /// replaced by the packaged copy when the repair runs.
+    /// </summary>
+    private static int RunToolRepairCheck()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-repair-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        string packageDirectory = Path.Combine(workDirectory, "package");
+        string userDirectory = Path.Combine(workDirectory, "user");
+
+        try
+        {
+            Directory.CreateDirectory(packageDirectory);
+            Directory.CreateDirectory(userDirectory);
+
+            string good = Path.Combine(packageDirectory, "yt-dlp.exe");
+            string broken = Path.Combine(userDirectory, "yt-dlp.exe");
+
+            // A plausible package copy (the size threshold is 1 MB) and a truncated user copy.
+            File.WriteAllBytes(good, new byte[1_200_000]);
+            File.WriteAllBytes(broken, new byte[4096]);
+
+            bool brokenRejected = !NovaDM.Media.ToolRepair.IsPlausible(broken, "yt-dlp.exe");
+            bool goodAccepted = NovaDM.Media.ToolRepair.IsPlausible(good, "yt-dlp.exe");
+            bool damagedDetected = NovaDM.Media.ToolRepair.LooksLikeDamagedExecutable(
+                -1,
+                "",
+                "[PYI-16152:ERROR] Could not load PyInstaller's embedded PKG archive from the executable");
+
+            bool repaired = NovaDM.Media.ToolRepair.TryRestoreFromPackage("yt-dlp.exe", packageDirectory, userDirectory);
+            long sizeAfter = new FileInfo(broken).Length;
+
+            result["brokenRejected"] = brokenRejected;
+            result["goodAccepted"] = goodAccepted;
+            result["damagedDetected"] = damagedDetected;
+            result["repaired"] = repaired;
+            result["bytesAfterRepair"] = sizeAfter;
+            result["ok"] = brokenRejected && goodAccepted && damagedDetected && repaired && sizeAfter == 1_200_000;
+            Write(result);
+            return result["ok"] is true ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

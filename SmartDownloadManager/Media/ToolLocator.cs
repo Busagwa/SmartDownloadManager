@@ -16,7 +16,11 @@ public static class ToolLocator
             Path.Combine(AppContext.BaseDirectory, exeName)
         };
         foreach (var candidate in candidates)
-            if (File.Exists(candidate)) return candidate;
+        {
+            // A truncated file (or an HTML page saved under the tool's name) must not shadow a good copy
+            // further down the list: that is exactly how a damaged per-user yt-dlp broke every video download.
+            if (ToolRepair.IsPlausible(candidate, exeName)) return candidate;
+        }
 
         string? path = Environment.GetEnvironmentVariable("PATH");
         if (!string.IsNullOrEmpty(path))

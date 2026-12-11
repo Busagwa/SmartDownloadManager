@@ -56,6 +56,29 @@ internal static class MediaToolLog
         }
     }
 
+    /// <summary>Informational line, used by the tool-repair path.</summary>
+    public static void Write(string stage, string message)
+    {
+        try
+        {
+            string directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "NovaDM",
+                "logs");
+            Directory.CreateDirectory(directory);
+
+            lock (Gate)
+            {
+                File.AppendAllText(
+                    Path.Combine(directory, LogFileName),
+                    $"=== {DateTimeOffset.Now:O}  {stage} ==={Environment.NewLine}{message}{Environment.NewLine}{Environment.NewLine}");
+            }
+        }
+        catch (Exception)
+        {
+            // Diagnostics must never break a download.
+        }
+    }
     private static string Redact(string text) =>
         text.Replace("Cookie:", "Cookie:<redacted>", StringComparison.OrdinalIgnoreCase)
             .Replace("Authorization:", "Authorization:<redacted>", StringComparison.OrdinalIgnoreCase);

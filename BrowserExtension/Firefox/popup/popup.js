@@ -9,7 +9,7 @@ async function send(type) {
         const response = await sendNativeMessage(type);
         status.textContent = response.success ? `${type} succeeded.` : `${type} failed.`;
     } catch {
-        status.textContent = "Native host unavailable.";
+        status.textContent = "NovaDM is not running or not installed. Open NovaDM once, then reopen this popup.";
     }
 }
 

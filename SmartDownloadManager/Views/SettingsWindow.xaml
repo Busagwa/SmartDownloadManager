@@ -86,7 +86,19 @@
                 <ui:Button Content="Update video tools" Click="UpdateTools_Click"
                            ToolTip="Downloads the latest yt-dlp, verifies its published SHA-256, then replaces it" />
             </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <ui:HyperlinkButton x:Name="SupportLink"
+                               Visibility="Collapsed"
+                               Margin="0,18,0,0"
+                               Content="Support NovaDM"
+                               NavigateUri="https://github.com/Busagwa/SmartDownloadManager" />
+            <TextBlock x:Name="SupportNote"
+                       Visibility="Collapsed"
+                       TextWrapping="Wrap"
+                       Opacity="0.7"
+                       Margin="0,4,0,0"
+                       Text="NovaDM is free and has no paid features. Donations are voluntary and never unlock anything - see the repository for the ways to help." />
+
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                 <ui:Button Content="Export download list..." Margin="0,0,8,0" Click="ExportList_Click" />
                 <ui:Button Content="Import download list..." Click="ImportList_Click" />
             </StackPanel>
