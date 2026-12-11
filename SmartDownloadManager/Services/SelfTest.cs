@@ -33,6 +33,7 @@ public static class SelfTest
     private const string AddManySwitch = "--selftest-addmany";
     private const string ProxySwitch = "--selftest-proxy";
     private const string AuthSwitch = "--selftest-auth";
+    private const string ScheduleSwitch = "--selftest-schedule";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -77,6 +78,7 @@ public static class SelfTest
         bool addMany = args.Any(a => a.Equals(AddManySwitch, StringComparison.OrdinalIgnoreCase));
         bool proxyCheck = args.Any(a => a.Equals(ProxySwitch, StringComparison.OrdinalIgnoreCase));
         bool authCheck = args.Any(a => a.Equals(AuthSwitch, StringComparison.OrdinalIgnoreCase));
+        bool scheduleCheck = args.Any(a => a.Equals(ScheduleSwitch, StringComparison.OrdinalIgnoreCase));
 
         string? playlistFixture = null;
         for (int i = 0; i < args.Length; i++)
@@ -88,10 +90,16 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && !authCheck && playlistFixture is null) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && !authCheck && !scheduleCheck && playlistFixture is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (scheduleCheck)
+        {
+            exitCode = Task.Run(RunScheduleCheck).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (authCheck)
         {
             exitCode = Task.Run(RunAuthCheckAsync).GetAwaiter().GetResult();
@@ -144,6 +152,81 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves the queue policy from docs/design/scheduler.md: a manual start beats the window, a future schedule
+    /// waits, and order is High -> Normal -> Low then oldest first. Pure: no timers, no network.
+    /// </summary>
+    private static int RunScheduleCheck()
+    {
+        var result = new Dictionary<string, object?>();
+        try
+        {
+            static DownloadItem Make(string name, DownloadStatus status, int priority, DateTime added, DateTime? scheduledAt = null) =>
+                new()
+                {
+                    Id = (long)added.Ticks % 100000,
+                    Url = "https://example.com/" + name,
+                    FileName = name + ".bin",
+                    Status = status,
+                    Priority = priority,
+                    DateAdded = added,
+                    ScheduledAt = scheduledAt
+                };
+
+            // The window is a local-time rule while ScheduledAt is stored in UTC, so build both from local hours:
+            // a test that assumed UTC would pass only in one time zone.
+            static DateTimeOffset Local(int hour)
+            {
+                var wall = new DateTime(2026, 12, 12, hour, 0, 0, DateTimeKind.Unspecified);
+                return new DateTimeOffset(wall, TimeZoneInfo.Local.GetUtcOffset(wall));
+            }
+
+            var baseTime = Local(0).UtcDateTime;
+            var high = Make("high", DownloadStatus.Queued, 2, baseTime);
+            var normal = Make("normal", DownloadStatus.Queued, 1, baseTime.AddMinutes(5));
+            var low = Make("low", DownloadStatus.Scheduled, 0, baseTime.AddMinutes(1), Local(2).UtcDateTime);
+            var future = Make("future", DownloadStatus.Scheduled, 2, baseTime.AddMinutes(2), Local(0).AddDays(1).UtcDateTime);
+
+            var clock = new NovaDM.Engine.ScheduleWindow { Enabled = true, Start = TimeSpan.FromHours(2), End = TimeSpan.FromHours(6) };
+
+            // 01:00 local: window closed, so only hand-started items are eligible.
+            var closed = NovaDM.Engine.DownloadScheduler.ComputeEligible(Local(1), new[] { high, normal, low, future }, clock);
+
+            // 03:00 local: window open, the 02:00 schedule is due, tomorrow's is still not.
+            var open = NovaDM.Engine.DownloadScheduler.ComputeEligible(Local(3), new[] { high, normal, low, future }, clock);
+
+            // Window disabled: time of day is irrelevant, but a future schedule still waits.
+            var disabled = NovaDM.Engine.DownloadScheduler.ComputeEligible(
+                Local(1), new[] { high, normal, low, future }, new NovaDM.Engine.ScheduleWindow { Enabled = false });
+
+            static string Names(IEnumerable<DownloadItem> items) => string.Join(",", items.Select(i => i.FileName));
+
+            result["windowClosedAt0100"] = Names(closed);
+            result["windowOpenAt0300"] = Names(open);
+            result["windowDisabledAt0100"] = Names(disabled);
+
+            // Window disabled at 01:00 local: 'low' is scheduled for 02:00, so it is still not due.
+            bool ok = Names(closed) == "high.bin,normal.bin"
+                && Names(open) == "high.bin,normal.bin,low.bin"
+                && Names(disabled) == "high.bin,normal.bin"
+                && !closed.Concat(open).Concat(disabled).Any(i => i.FileName == "future.bin")
+                && NovaDM.Engine.DownloadScheduler.FreeSlots(3, 1) == 2
+                && NovaDM.Engine.DownloadScheduler.FreeSlots(3, 5) == 0;
+
+            result["ok"] = ok;
+            Write(result);
+            return ok ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
     }
 
     /// <summary>
@@ -245,6 +328,19 @@ public static class SelfTest
             result["askedForSignIn"] = askedForSignIn;
             result["askedHost"] = askedHost;
 
+            // The media path must honour the same session credentials, or a password-protected video site would
+            // still fail after the user signed in.
+            NovaDM.Engine.SessionCredentials.Set("media.example.com", "mediauser", "mediapass");
+            var withCreds = NovaDM.Media.YtDlpService.NetworkArgsForTest("https://media.example.com/video");
+            var withoutCreds = NovaDM.Media.YtDlpService.NetworkArgsForTest("https://other.example.com/video");
+            result["ytdlpArgsWithCredentials"] = string.Join(" ", withCreds);
+            result["ytdlpArgsWithoutCredentials"] = string.Join(" ", withoutCreds);
+
+            bool ytDlpUsesCredentials =
+                withCreds.Contains("--username") && withCreds.Contains("mediauser") &&
+                withCreds.Contains("--password") && withCreds.Contains("mediapass") &&
+                !withoutCreds.Contains("--username");
+
             SessionCredentials.Set("127.0.0.1", "user", "pass");
             var item = await manager.AddAsync(new AddDownloadRequest(url)).ConfigureAwait(false);
             manager.Start(item);
@@ -259,7 +355,7 @@ public static class SelfTest
             string content = File.Exists(item.FullPath) ? await File.ReadAllTextAsync(item.FullPath).ConfigureAwait(false) : "";
             result["content"] = content;
 
-            bool ok = askedForSignIn && item.Status == DownloadStatus.Completed && content == payload;
+            bool ok = askedForSignIn && item.Status == DownloadStatus.Completed && content == payload && ytDlpUsesCredentials;
             result["ok"] = ok;
             Write(result);
             return ok ? 0 : 3;

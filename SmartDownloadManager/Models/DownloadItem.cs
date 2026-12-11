@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -24,6 +24,12 @@ public sealed class DownloadItem : ObservableBase
     public string SaveDirectory { get; set; } = "";
     public bool SupportsRanges { get; set; }
     public int MaxSegments { get; set; } = 8;
+
+    /// <summary>0 = Low, 1 = Normal, 2 = High. Orders the queue; never preempts a running download.</summary>
+    public int Priority { get; set; } = 1;
+
+    /// <summary>UTC start time from the schedule, or null when the item is not scheduled.</summary>
+    public DateTime? ScheduledAt { get; set; }
     public string? ETag { get; set; }
     public string? LastModified { get; set; }
     public string? Referer { get; set; }

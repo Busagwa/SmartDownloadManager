@@ -67,7 +67,7 @@ public sealed class YtDlpService
             "-J", "--no-playlist", "--flat-playlist",
             "--socket-timeout", "20"
         };
-        AddNetworkArgs(args, network);
+        AddNetworkArgs(args, network, url);
         args.Add(url);
 
         var result = await ProcessRunner.RunCaptureAsync(ToolLocator.YtDlpPath, args, ct);
@@ -425,13 +425,30 @@ public sealed class YtDlpService
                 args.AddRange(new[] { "--merge-output-format", r.MergeContainer });
         }
 
-        AddNetworkArgs(args, r.Network);
+        AddNetworkArgs(args, r.Network, r.Url);
         args.Add(r.Url);
         return args;
     }
 
-    private static void AddNetworkArgs(List<string> args, MediaNetworkOptions? net)
+    /// <summary>Test seam: the network arguments yt-dlp would receive for a URL.</summary>
+    internal static IReadOnlyList<string> NetworkArgsForTest(string url, MediaNetworkOptions? net = null)
     {
+        var args = new List<string>();
+        AddNetworkArgs(args, net, url);
+        return args;
+    }
+
+    private static void AddNetworkArgs(List<string> args, MediaNetworkOptions? net, string url)
+    {
+        // A sign-in the user already gave for this host, so a password-protected media site works the same way
+        // a password-protected file download does. Session-only, exactly like the engine path.
+        if (Uri.TryCreate(url, UriKind.Absolute, out var hostUri) &&
+            NovaDM.Engine.SessionCredentials.TryGet(hostUri.Host, out var credential))
+        {
+            args.Add("--username"); args.Add(credential.UserName);
+            args.Add("--password"); args.Add(credential.Password);
+        }
+
         // Same route as the engine: when a proxy is configured, yt-dlp must use it too or video downloads
         // would silently bypass the user's network policy.
         var proxy = NovaDM.Engine.ProxyRuntime.Current;

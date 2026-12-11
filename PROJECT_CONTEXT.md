@@ -1533,3 +1533,20 @@ Verified by UI Automation on the running build: the element's name is exactly `V
 
 **Observation while testing:** at 150% scaling this 1180x680 window is taller than a 1280x800 screen, so the
 bottom of the sidebar falls off-screen. Not new, but worth a look when the window chrome is next touched.
+### APP 4 finished + APP 3 policy done (2026-12-11)
+
+**yt-dlp credentials:** `AddNetworkArgs` now appends `--username/--password` from `SessionCredentials` for the
+target host, so a password-protected video site behaves like a password-protected file. Verified inside
+`--selftest-auth`, which now also asserts the argument list:
+`--username mediauser --password mediapass` for the matching host, empty for another host.
+
+**Scheduler (policy only, wiring next):**
+- `DownloadStatus.Scheduled` (8), `DownloadItem.Priority` (0/1/2) and `ScheduledAt` (UTC).
+- `ScheduleWindow` (local-time daily range, handles crossing midnight) and `DownloadScheduler.ComputeEligible`
+  - pure, no timers - ordering High -> Normal -> Low then oldest first. `Queued` items are hand-started and
+  ignore the window; `Scheduled` items need their time plus an open window.
+- Verified by `--selftest-schedule`. First version of the test was **timezone-fragile** (built its clock in UTC
+  while the window is local) and failed at +03:00; it now builds every instant from `TimeZoneInfo.Local`.
+
+Still to do for 0.10.0: persistence columns + migration, the scheduler timer in the manager, priority/schedule
+UI, settings for the window, then cut the release.

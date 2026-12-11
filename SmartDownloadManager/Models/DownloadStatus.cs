@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -13,5 +13,8 @@ public enum DownloadStatus
     Stopped = 4,
     Merging = 5,
     Completed = 6,
-    Error = 7
+    Error = 7,
+
+    /// <summary>Waiting for its scheduled start time. Not an error, and not paused by the user.</summary>
+    Scheduled = 8
 }
