@@ -68,11 +68,15 @@ public static class BrowserIntegrationDefaults
         }
     }
 
-    /// <summary>Browsers registered by default. Opera is supported but opt-in because it is rarely installed.</summary>
+    /// <summary>
+    /// Browsers registered by default. Brave is included because it is Chromium and its users install the Chrome
+    /// Web Store build; Opera stays opt-in because it is rarely installed and has its own store.
+    /// </summary>
     public static IReadOnlyList<BrowserTarget> DefaultTargets { get; } = new[]
     {
         BrowserTarget.Chrome,
         BrowserTarget.Edge,
+        BrowserTarget.Brave,
         BrowserTarget.Firefox
     };
 

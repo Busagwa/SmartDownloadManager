@@ -1498,3 +1498,11 @@ Edge, Opera and Chrome ids.
 string) silently discards the change. Any "applied" edit must be read back and asserted.
 
 Brave Beta/Dev/Nightly use different registry roots (`Brave-Browser-Beta`, ...); only Stable is registered today.
+### Brave is a first-class browser (2026-12-11)
+
+- `BrowserIntegrationDefaults.DefaultTargets` now includes Brave, so first run registers it automatically.
+- The in-app instructions name Brave and `brave://extensions`; the Store note lists it as a store option.
+- `build/verify/novadm-brave-test.ps1` loads the test copy into Brave, drives the overlay over CDP and asserts
+  "Sent to NovaDM". Verified on Brave 159.1.101.63: **PASS**.
+
+Development target list is now Chrome, Edge, Opera, Brave, Firefox.

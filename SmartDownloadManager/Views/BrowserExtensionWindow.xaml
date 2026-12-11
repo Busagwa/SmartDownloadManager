@@ -23,9 +23,9 @@
                 <TextBlock x:Name="StoreNoteText" TextWrapping="Wrap" Opacity="0.9" />
             </Border>
 
-            <!-- Chrome / Edge / Opera -->
-            <TextBlock Text="Chrome, Edge and Opera" FontWeight="SemiBold" Margin="0,20,0,6" />
-            <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="1. Open the extensions page:  chrome://extensions  (Edge: edge://extensions, Opera: opera://extensions)" />
+            <!-- Chrome / Edge / Opera / Brave -->
+            <TextBlock Text="Chrome, Edge, Opera and Brave" FontWeight="SemiBold" Margin="0,20,0,6" />
+            <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="1. Open the extensions page:  chrome://extensions  (Edge: edge://extensions, Opera: opera://extensions, Brave: brave://extensions)" />
             <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="2. Turn on &quot;Developer mode&quot; (top-right corner)." Margin="0,4,0,0" />
             <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="3. Click &quot;Load unpacked&quot; and pick the folder below." Margin="0,4,0,0" />
 

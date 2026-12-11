@@ -87,7 +87,7 @@ public partial class BrowserExtensionWindow : Wpf.Ui.Controls.FluentWindow
 
         StoreNoteText.Text =
             "Installed from the Microsoft Store. The browser extension is optional - NovaDM downloads without it. " +
-            "For the one-click version, install it from your browser's add-on store (Microsoft Edge, Chrome, " +
+            "For the one-click version, install it from your browser's add-on store (Microsoft Edge, Chrome, Brave, " +
             "Firefox or Opera) and skip the Developer mode steps below. Windows 10 users can get this same app " +
             "from github.com/Busagwa/SmartDownloadManager/releases/latest.";
         StoreNote.Visibility = Visibility.Visible;
