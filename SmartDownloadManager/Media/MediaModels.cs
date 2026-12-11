@@ -1,4 +1,4 @@
-﻿namespace NovaDM.Media;
+namespace NovaDM.Media;
 
 public sealed class MediaToolException : Exception
 {
@@ -43,6 +43,17 @@ public sealed class MediaFormat
     }
 }
 
+/// <summary>One item of a playlist or channel, from yt-dlp's flat dump.</summary>
+public sealed class MediaPlaylistEntry
+{
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    /// <summary>Absolute page URL, or "" when the entry only had a bare id (that entry is skipped).</summary>
+    public string Url { get; init; } = "";
+    public TimeSpan? Duration { get; init; }
+    public bool HasUrl => Url.Length > 0;
+}
+
 public sealed class MediaInfo
 {
     public string SourceUrl { get; init; } = "";
@@ -55,6 +66,10 @@ public sealed class MediaInfo
     public bool IsLive { get; init; }
     public bool IsPlaylist { get; init; }
     public int PlaylistEntryCount { get; init; }
+    /// <summary>Entries of a playlist, already filtered to those with a usable absolute URL.</summary>
+    public IReadOnlyList<MediaPlaylistEntry> PlaylistEntries { get; init; } = Array.Empty<MediaPlaylistEntry>();
+    /// <summary>How many entries were dropped because no absolute URL could be built.</summary>
+    public int PlaylistSkippedCount { get; init; }
     public IReadOnlyList<MediaFormat> Formats { get; init; } = Array.Empty<MediaFormat>();
 
     /// <summary>Distinct video heights, highest first (for the resolution picker).</summary>

@@ -1412,3 +1412,22 @@ The 0.5.0 upload failed with `Upload error has occured: 500 Internal Server Erro
 Google. Opera still shows 0.4.2 awaiting moderation and has never replied in the Conversation tab, so the
 account is stuck on their side. Keep retrying at intervals and escalate through their published add-ons
 support channel if it stays stuck; a Conversation message asking them to reset the submission is already sent.
+### APP 5 (playlists): design approved, model + parser done (2026-12-11)
+
+Design is `docs/design/playlists.md`. Implemented so far:
+
+- `MediaPlaylistEntry` (id, title, absolute url, duration) and `MediaInfo.PlaylistEntries` /
+  `PlaylistSkippedCount`.
+- `YtDlpService.ParseInfo` fills the entries for a `_type: playlist` dump; `ResolveEntryUrl` prefers
+  `webpage_url`, accepts `url` only when it parses as absolute http(s) (a YouTube flat dump puts a bare id
+  there), and reports anything else as skipped.
+- `--selftest-playlist <fixture.json>` parses `build/verify/fixtures/playlist-flat.json` offline. Result:
+  declared 4, usable 2, skipped 2, durations 125/90, URLs resolved correctly.
+
+**Still to build:** the selection dialog in `AddDownloadWindow` and `DownloadManager.AddManyAsync` (insert
+items paused without probing - `DownloadJob.PrepareAsync` already probes when each download starts), plus the
+200-entry ceiling and the "Download now (N)" label.
+
+**Order decision for the deferred batch:** playlists first, then proxy/auth, then scheduler. Rationale in the
+design doc: playlists touch a new path and cannot break single downloads; proxy is contained to
+`HttpRequestFactory`; the scheduler changes queue semantics for every existing user and needs its own plan.

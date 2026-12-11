@@ -29,6 +29,7 @@ public static class SelfTest
     private const string FolderSwitch = "--selftest-folders";
     private const string ListSwitch = "--selftest-list";
     private const string RepairSwitch = "--selftest-toolrepair";
+    private const string PlaylistSwitch = "--selftest-playlist";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -71,10 +72,26 @@ public static class SelfTest
         bool list = args.Any(a => a.Equals(ListSwitch, StringComparison.OrdinalIgnoreCase));
         bool repair = args.Any(a => a.Equals(RepairSwitch, StringComparison.OrdinalIgnoreCase));
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair) return false;
+        string? playlistFixture = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals(PlaylistSwitch, StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                playlistFixture = args[i + 1];
+                break;
+            }
+        }
+
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && playlistFixture is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (playlistFixture is not null)
+        {
+            exitCode = Task.Run(() => RunPlaylistParseCheck(playlistFixture)).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (repair)
         {
             exitCode = Task.Run(RunToolRepairCheck).GetAwaiter().GetResult();
@@ -103,6 +120,47 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Parses a saved flat-playlist dump and asserts the rules from docs/design/playlists.md: webpage_url wins,
+    /// an absolute url is accepted, a bare id and a missing url are skipped and counted.
+    /// </summary>
+    private static int RunPlaylistParseCheck(string fixturePath)
+    {
+        var result = new Dictionary<string, object?>();
+        try
+        {
+            string json = File.ReadAllText(fixturePath);
+            var info = NovaDM.Media.YtDlpService.ParseForTest("https://example.com/playlist", json);
+
+            result["isPlaylist"] = info.IsPlaylist;
+            result["declaredCount"] = info.PlaylistEntryCount;
+            result["usableEntries"] = info.PlaylistEntries.Count;
+            result["skippedEntries"] = info.PlaylistSkippedCount;
+            result["titles"] = info.PlaylistEntries.Select(e => e.Title).ToList();
+            result["urls"] = info.PlaylistEntries.Select(e => e.Url).ToList();
+            result["durations"] = info.PlaylistEntries.Select(e => e.Duration?.TotalSeconds ?? 0).ToList();
+
+            bool ok = info.IsPlaylist
+                && info.PlaylistEntries.Count == 2
+                && info.PlaylistSkippedCount == 2
+                && info.PlaylistEntries[0].Url == "https://www.youtube.com/watch?v=a1"
+                && info.PlaylistEntries[1].Url == "https://example.com/v/2"
+                && info.PlaylistEntries[0].Duration?.TotalSeconds == 125;
+
+            result["ok"] = ok;
+            Write(result);
+            return ok ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
     }
 
     /// <summary>

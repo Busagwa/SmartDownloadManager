@@ -1,0 +1,32 @@
+{
+  "_type": "playlist",
+  "id": "PLnovadmtest",
+  "title": "NovaDM test playlist",
+  "uploader": "NovaDM",
+  "extractor_key": "Youtube",
+  "entries": [
+    {
+      "id": "a1",
+      "title": "First: webpage_url is authoritative",
+      "webpage_url": "https://www.youtube.com/watch?v=a1",
+      "url": "a1",
+      "duration": 125.0
+    },
+    {
+      "id": "a2",
+      "title": "Second: absolute url is accepted",
+      "url": "https://example.com/v/2",
+      "duration": 90
+    },
+    {
+      "id": "a3",
+      "title": "Third: bare id only, must be skipped",
+      "url": "a3",
+      "duration": 30
+    },
+    {
+      "id": "a4",
+      "title": "Fourth: no url at all, must be skipped"
+    }
+  ]
+}

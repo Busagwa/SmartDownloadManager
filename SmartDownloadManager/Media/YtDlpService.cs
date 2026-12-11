@@ -112,6 +112,33 @@ public sealed class YtDlpService
     /// <summary>Drops cached probe results, e.g. after the tools were updated.</summary>
     public static void ClearProbeCache() => ProbeCache.Clear();
 
+    /// <summary>Parses a saved yt-dlp dump. Used by --selftest-playlist so the rules are testable offline.</summary>
+    internal static MediaInfo ParseForTest(string url, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return ParseInfo(url, document.RootElement);
+    }
+
+    /// <summary>
+    /// Resolves one flat-playlist entry to an absolute page URL.
+    /// `webpage_url` is authoritative; `url` is absolute on most sites but a bare id on YouTube flat dumps, so
+    /// it is only accepted when it parses as http(s). Anything else yields "" and the entry is reported skipped.
+    /// </summary>
+    internal static string ResolveEntryUrl(JsonElement entry)
+    {
+        foreach (string field in new[] { "webpage_url", "url", "original_url" })
+        {
+            string? candidate = Str(entry, field);
+            if (!string.IsNullOrWhiteSpace(candidate) &&
+                Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                return uri.AbsoluteUri;
+            }
+        }
+        return "";
+    }
+
     private static MediaInfo ParseInfo(string url, JsonElement root)
     {
         string type = Str(root, "_type") ?? "video";
@@ -120,6 +147,29 @@ public sealed class YtDlpService
             int count = root.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array
                 ? entries.GetArrayLength()
                 : 0;
+            var playlistEntries = new List<MediaPlaylistEntry>();
+            int skipped = 0;
+            if (root.TryGetProperty("entries", out var entryList) && entryList.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in entryList.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) { skipped++; continue; }
+
+                    string entryUrl = ResolveEntryUrl(item);
+                    if (entryUrl.Length == 0) { skipped++; continue; }
+
+                    playlistEntries.Add(new MediaPlaylistEntry
+                    {
+                        Id = Str(item, "id") ?? "",
+                        Title = Str(item, "title") ?? Str(item, "id") ?? "untitled",
+                        Url = entryUrl,
+                        Duration = Num(item, "duration") is > 0 and double entrySeconds
+                            ? TimeSpan.FromSeconds(entrySeconds)
+                            : null
+                    });
+                }
+            }
+
             return new MediaInfo
             {
                 SourceUrl = url,
@@ -128,7 +178,9 @@ public sealed class YtDlpService
                 Uploader = Str(root, "uploader") ?? Str(root, "channel"),
                 Extractor = Str(root, "extractor_key") ?? Str(root, "extractor"),
                 IsPlaylist = true,
-                PlaylistEntryCount = count
+                PlaylistEntryCount = count,
+                PlaylistEntries = playlistEntries,
+                PlaylistSkippedCount = skipped
             };
         }
 
