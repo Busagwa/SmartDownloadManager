@@ -34,6 +34,7 @@ public static class SelfTest
     private const string ProxySwitch = "--selftest-proxy";
     private const string AuthSwitch = "--selftest-auth";
     private const string ScheduleSwitch = "--selftest-schedule";
+    private const string SchedulePumpSwitch = "--selftest-schedule-pump";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -79,6 +80,7 @@ public static class SelfTest
         bool proxyCheck = args.Any(a => a.Equals(ProxySwitch, StringComparison.OrdinalIgnoreCase));
         bool authCheck = args.Any(a => a.Equals(AuthSwitch, StringComparison.OrdinalIgnoreCase));
         bool scheduleCheck = args.Any(a => a.Equals(ScheduleSwitch, StringComparison.OrdinalIgnoreCase));
+        bool schedulePumpCheck = args.Any(a => a.Equals(SchedulePumpSwitch, StringComparison.OrdinalIgnoreCase));
 
         string? playlistFixture = null;
         for (int i = 0; i < args.Length; i++)
@@ -90,10 +92,16 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && !authCheck && !scheduleCheck && playlistFixture is null) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && !authCheck && !scheduleCheck && !schedulePumpCheck && playlistFixture is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (schedulePumpCheck)
+        {
+            exitCode = Task.Run(RunSchedulePumpCheckAsync).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (scheduleCheck)
         {
             exitCode = Task.Run(RunScheduleCheck).GetAwaiter().GetResult();
@@ -152,6 +160,122 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves the scheduler storage and pump: an old-schema database gains the new columns, priority and
+    /// scheduled_at survive a reload, and a due scheduled item leaves Scheduled when the pump runs.
+    /// </summary>
+    private static async Task<int> RunSchedulePumpCheckAsync()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-pump-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            string databasePath = Path.Combine(workDirectory, "old.db");
+
+            // A database with the pre-scheduler schema, as an existing user would have.
+            var connectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate
+            }.ToString();
+
+            await using (var old = new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
+            {
+                await old.OpenAsync().ConfigureAwait(false);
+                await using var cmd = old.CreateCommand();
+                cmd.CommandText = """
+                    CREATE TABLE downloads (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, file_name TEXT NOT NULL,
+                        save_dir TEXT NOT NULL, total_bytes INTEGER NOT NULL DEFAULT -1,
+                        downloaded_bytes INTEGER NOT NULL DEFAULT 0, status INTEGER NOT NULL,
+                        supports_ranges INTEGER NOT NULL DEFAULT 0, max_segments INTEGER NOT NULL DEFAULT 8,
+                        etag TEXT, last_modified TEXT, referer TEXT, cookie TEXT, user_agent TEXT,
+                        error_message TEXT, date_added TEXT NOT NULL, date_completed TEXT);
+                    INSERT INTO downloads (url, file_name, save_dir, status, date_added)
+                    VALUES ('https://example.com/old.bin', 'old.bin', 'C:\tmp', 3, '2026-01-01T00:00:00.0000000Z');
+                    """;
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            var repository = new NovaDM.Data.DownloadRepository(databasePath);
+            await repository.InitializeAsync().ConfigureAwait(false);
+
+            // 1. migration
+            bool migrated = false;
+            await using (var check = new Microsoft.Data.Sqlite.SqliteConnection(connectionString))
+            {
+                await check.OpenAsync().ConfigureAwait(false);
+                var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                await using var info = check.CreateCommand();
+                info.CommandText = "PRAGMA table_info(downloads)";
+                await using var reader = await info.ExecuteReaderAsync().ConfigureAwait(false);
+                while (await reader.ReadAsync().ConfigureAwait(false)) columns.Add(reader.GetString(1));
+                migrated = columns.Contains("priority") && columns.Contains("scheduled_at");
+            }
+
+            var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
+            await manager.InitializeAsync(autoResumeInterrupted: false).ConfigureAwait(false);
+
+            var existing = manager.Downloads.FirstOrDefault();
+            result["existingPriority"] = existing?.Priority;
+            result["migrated"] = migrated;
+
+            // 2. persistence round trip
+            // Insert without probing: the URL is deliberately unreachable, so only the no-probe path can add it.
+            await manager.AddManyAsync(new[] { new AddDownloadRequest("http://127.0.0.1:1/never.bin") }).ConfigureAwait(false);
+            var item = manager.Downloads.First(i => i.Url.Contains("never.bin"));
+            item.Priority = 2;
+            manager.Schedule(item, DateTimeOffset.UtcNow.AddSeconds(2));
+            await repository.SaveAsync(item).ConfigureAwait(false);
+
+            var reloaded = new DownloadManager(new NovaDM.Data.DownloadRepository(databasePath))
+            {
+                DefaultDirectory = workDirectory,
+                Headless = true
+            };
+            await reloaded.InitializeAsync(autoResumeInterrupted: false).ConfigureAwait(false);
+            var again = reloaded.Downloads.FirstOrDefault(i => i.Id == item.Id);
+            result["reloadedPriority"] = again?.Priority;
+            result["reloadedScheduled"] = again?.ScheduledAt is not null;
+            // Snapshot now: the pump below starts this very object, so reading its status later would lie.
+            var statusBeforePump = again?.Status;
+            result["reloadedStatus"] = statusBeforePump?.ToString();
+
+            // 3. the pump moves a due item out of Scheduled
+            var due = reloaded.Downloads.First(i => i.Id == item.Id);
+            reloaded.Schedule(due, DateTimeOffset.UtcNow);
+            reloaded.PumpSchedule();
+            await Task.Delay(1500).ConfigureAwait(false);
+            result["afterPumpStatus"] = due.Status.ToString();
+
+
+            bool ok = migrated
+                && existing?.Priority == 1
+                && again?.Priority == 2
+                && again?.ScheduledAt is not null
+                && statusBeforePump == DownloadStatus.Scheduled
+                && due.Status != DownloadStatus.Scheduled;
+
+            result["ok"] = ok;
+            Write(result);
+            return ok ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

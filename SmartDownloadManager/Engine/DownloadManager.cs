@@ -108,6 +108,11 @@ public sealed class DownloadManager
         };
     }
 
+    /// <summary>Daily window in which scheduled downloads may start. Disabled means "any time".</summary>
+    public ScheduleWindow ScheduleWindow { get; set; } = new();
+
+    private Timer? _scheduleTimer;
+
     public int MaxConcurrentDownloads { get; set; } = 3;
     public int DefaultSegments { get; set; } = 8;
     public string DefaultDirectory { get; set; } = AppPaths.DefaultDownloadDirectory;
@@ -149,7 +154,9 @@ public sealed class DownloadManager
         RunOnUi(() => { foreach (var item in items) Downloads.Add(item); });
 
         if (autoResumeInterrupted)
-            foreach (var item in items.Where(i => i.Status == DownloadStatus.Queued))
+            StartSchedulePump();
+
+        foreach (var item in items.Where(i => i.Status == DownloadStatus.Queued))
                 Start(item);
     }
 
@@ -160,6 +167,8 @@ public sealed class DownloadManager
         lock (_gate)
         {
             _queued.Clear();
+        _scheduleTimer?.Dispose();
+        _scheduleTimer = null;
             tasks = _running.Values.Select(r =>
             {
                 r.Job.CancelStatus = DownloadStatus.Queued;
@@ -316,6 +325,40 @@ public sealed class DownloadManager
 
     public void Resume(DownloadItem item) => Start(item);
 
+    /// <summary>
+    /// Schedules an item for a later time. It shows as Scheduled and is started by the pump when the time
+    /// arrives and the window is open; a manual Resume still starts it immediately.
+    /// </summary>
+    public void Schedule(DownloadItem item, DateTimeOffset when)
+    {
+        lock (_gate)
+        {
+            item.ScheduledAt = when.ToUniversalTime().UtcDateTime;
+            item.Status = DownloadStatus.Scheduled;
+        }
+        Persist(item);
+    }
+
+    /// <summary>Starts whatever is due and allowed. Called on a timer; safe to call at any time.</summary>
+    public void PumpSchedule()
+    {
+        List<DownloadItem> snapshot;
+        lock (_gate) snapshot = _items.ToList();
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var item in DownloadScheduler.ComputeEligible(now, snapshot, ScheduleWindow))
+        {
+            // Start() is idempotent: it ignores running or already queued items and respects the slot limit.
+            Start(item);
+        }
+    }
+
+    private void StartSchedulePump()
+    {
+        _scheduleTimer ??= new Timer(_ => { try { PumpSchedule(); } catch (Exception) { } },
+            null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(5));
+    }
+
     public void Pause(DownloadItem item) => Interrupt(item, DownloadStatus.Paused);
 
     public void Stop(DownloadItem item) => Interrupt(item, DownloadStatus.Stopped);
@@ -440,9 +483,16 @@ public sealed class DownloadManager
         await _repo.SetSettingAsync("proxy_enabled", Proxy.Enabled ? "1" : "0");
         await _repo.SetSettingAsync("proxy_url", Proxy.Url);
         await _repo.SetSettingAsync("proxy_username", Proxy.Username ?? "");
+        await _repo.SetSettingAsync("schedule_enabled", ScheduleWindow.Enabled ? "1" : "0");
+        await _repo.SetSettingAsync("schedule_start", ScheduleWindow.Start.ToString(@"hh\:mm"));
+        await _repo.SetSettingAsync("schedule_end", ScheduleWindow.End.ToString(@"hh\:mm"));
         foreach (var pair in CategoryDirectories)
             await _repo.SetSettingAsync("dir_" + pair.Key.ToString().ToLowerInvariant(), pair.Value);
     }
+
+    /// <summary>"02:30" -> TimeSpan, falling back when the stored value is missing or malformed.</summary>
+    private static TimeSpan ParseClock(string? text, TimeSpan fallback) =>
+        TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : fallback;
 
     // ------------------------------------------------------------ internals
     private async Task LoadSettingsAsync()
@@ -464,6 +514,11 @@ public sealed class DownloadManager
             Username = (await _repo.GetSettingAsync("proxy_username")) ?? ""
         };
         if (proxy.Enabled) ApplyProxy(proxy);
+
+        bool windowEnabled = (await _repo.GetSettingAsync("schedule_enabled")) == "1";
+        TimeSpan windowStart = ParseClock(await _repo.GetSettingAsync("schedule_start"), TimeSpan.FromHours(2));
+        TimeSpan windowEnd = ParseClock(await _repo.GetSettingAsync("schedule_end"), TimeSpan.FromHours(6));
+        ScheduleWindow = new ScheduleWindow { Enabled = windowEnabled, Start = windowStart, End = windowEnd };
 
         foreach (NovaDM.Helpers.FileCategory category in Enum.GetValues<NovaDM.Helpers.FileCategory>())
         {

@@ -1550,3 +1550,25 @@ target host, so a password-protected video site behaves like a password-protecte
 
 Still to do for 0.10.0: persistence columns + migration, the scheduler timer in the manager, priority/schedule
 UI, settings for the window, then cut the release.
+### Scheduler: storage and pump done (2026-12-11)
+
+- Columns `priority` and `scheduled_at` are in the schema and in the projection, with an in-place migration
+  (`PRAGMA table_info` then `ALTER TABLE ADD COLUMN`) so an existing database upgrades without losing its list.
+- `DownloadManager.Schedule(item, when)` marks an item Scheduled and persists it; `PumpSchedule()` starts whatever
+  is due and allowed. A `Timer` runs the pump every 5 s from `InitializeAsync` and is disposed in `ShutdownAsync`.
+  `Start()` is idempotent and already enforces `MaxConcurrentDownloads`, so the pump never oversubscribes.
+- Window settings persist as `schedule_enabled`, `schedule_start`, `schedule_end` (HH:mm, defaults 02:00-06:00).
+
+Verified by `--selftest-schedule-pump` against a database built with the **old** schema:
+
+```
+migrated true · existingPriority 1 · reloadedPriority 2 · reloadedScheduled true
+reloadedStatus Scheduled · afterPumpStatus Connecting · ok true
+```
+
+Two test bugs were found and fixed on the way: adding an unreachable URL through `AddAsync` failed at the probe
+(use `AddManyAsync`, which does not probe), and reading the item's status *after* the pump had started the very
+same object produced a false failure - the status is now snapshotted before pumping.
+
+Still to do: the UI (priority menu, Schedule... dialog, window times in Settings, Scheduled in the grid), then cut
+0.10.0.

@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.Sqlite;
+using Microsoft.Data.Sqlite;
 using NovaDM.Helpers;
 using NovaDM.Models;
 using System;
@@ -14,7 +14,8 @@ public sealed class DownloadRepository
 {
     private const string Columns =
         "id, url, file_name, save_dir, total_bytes, downloaded_bytes, status, supports_ranges, max_segments, " +
-        "etag, last_modified, referer, cookie, user_agent, error_message, date_added, date_completed";
+        "etag, last_modified, referer, cookie, user_agent, error_message, date_added, date_completed, " +
+        "priority, scheduled_at";
 
     private readonly string _connectionString;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -61,7 +62,9 @@ public sealed class DownloadRepository
                 user_agent TEXT,
                 error_message TEXT,
                 date_added TEXT NOT NULL,
-                date_completed TEXT
+                date_completed TEXT,
+                priority INTEGER NOT NULL DEFAULT 1,
+                scheduled_at TEXT
             );
             CREATE TABLE IF NOT EXISTS segments (
                 download_id INTEGER NOT NULL,
@@ -77,6 +80,28 @@ public sealed class DownloadRepository
             );
             """;
         await cmd.ExecuteNonQueryAsync();
+
+        // Existing databases predate priority/scheduled_at; add them in place so nobody loses their list.
+        await EnsureColumnAsync(conn, "downloads", "priority", "INTEGER NOT NULL DEFAULT 1");
+        await EnsureColumnAsync(conn, "downloads", "scheduled_at", "TEXT");
+    }
+
+    /// <summary>Adds a column when it is missing. SQLite has no "ADD COLUMN IF NOT EXISTS".</summary>
+    private static async Task EnsureColumnAsync(SqliteConnection conn, string table, string column, string definition)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var info = conn.CreateCommand())
+        {
+            info.CommandText = $"PRAGMA table_info({table})";
+            await using var reader = await info.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) existing.Add(reader.GetString(1));
+        }
+
+        if (existing.Contains(column)) return;
+
+        await using var alter = conn.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
+        await alter.ExecuteNonQueryAsync();
     }
 
     public async Task<List<DownloadItem>> LoadAllAsync()
@@ -122,9 +147,11 @@ public sealed class DownloadRepository
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = """
                 INSERT INTO downloads (url, file_name, save_dir, total_bytes, downloaded_bytes, status, supports_ranges,
-                    max_segments, etag, last_modified, referer, cookie, user_agent, error_message, date_added, date_completed)
+                    max_segments, etag, last_modified, referer, cookie, user_agent, error_message, date_added, date_completed,
+                    priority, scheduled_at)
                 VALUES ($url, $file_name, $save_dir, $total, $downloaded, $status, $ranges,
-                    $max_segments, $etag, $last_modified, $referer, $cookie, $user_agent, $error, $date_added, $date_completed);
+                    $max_segments, $etag, $last_modified, $referer, $cookie, $user_agent, $error, $date_added, $date_completed,
+                    $priority, $scheduled_at);
                 SELECT last_insert_rowid();
                 """;
             BindItem(cmd, item);
@@ -150,7 +177,8 @@ public sealed class DownloadRepository
                     UPDATE downloads SET url=$url, file_name=$file_name, save_dir=$save_dir, total_bytes=$total,
                         downloaded_bytes=$downloaded, status=$status, supports_ranges=$ranges, max_segments=$max_segments,
                         etag=$etag, last_modified=$last_modified, referer=$referer, cookie=$cookie, user_agent=$user_agent,
-                        error_message=$error, date_added=$date_added, date_completed=$date_completed
+                        error_message=$error, date_added=$date_added, date_completed=$date_completed,
+                        priority=$priority, scheduled_at=$scheduled_at
                     WHERE id=$id;
                     """;
                 BindItem(cmd, item);
@@ -255,6 +283,8 @@ public sealed class DownloadRepository
         c.Parameters.AddWithValue("$error", Db(i.ErrorMessage));
         c.Parameters.AddWithValue("$date_added", i.DateAdded.ToString("o", CultureInfo.InvariantCulture));
         c.Parameters.AddWithValue("$date_completed", Db(i.DateCompleted?.ToString("o", CultureInfo.InvariantCulture)));
+        c.Parameters.AddWithValue("$priority", i.Priority);
+        c.Parameters.AddWithValue("$scheduled_at", Db(i.ScheduledAt?.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)));
     }
 
     private static string? Str(DbDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
@@ -280,6 +310,8 @@ public sealed class DownloadRepository
         UserAgent = Str(r, 13),
         ErrorMessage = Str(r, 14),
         DateAdded = ParseDate(r.GetString(15)),
-        DateCompleted = r.IsDBNull(16) ? null : ParseDate(r.GetString(16))
+        DateCompleted = r.IsDBNull(16) ? null : ParseDate(r.GetString(16)),
+        Priority = r.GetInt32(17),
+        ScheduledAt = r.IsDBNull(18) ? null : ParseDate(r.GetString(18))
     };
 }
