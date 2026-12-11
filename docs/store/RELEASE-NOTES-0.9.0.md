@@ -1,9 +1,3 @@
-# Release notes: NovaDM 0.9.0 + extension 0.5.0
-
-Two batches cut together. The app is a GitHub release and a Store update; the extension goes to four stores.
-
----
-
 # NovaDM 0.9.0
 
 ## Added
