@@ -19,6 +19,9 @@ public partial class SettingsWindow : FluentWindow
         _coordinator = coordinator;
 
         FolderBox.Text = coordinator.DefaultDirectory;
+        ProxyEnabledBox.IsChecked = coordinator.Proxy.Enabled;
+        ProxyUrlBox.Text = coordinator.Proxy.Url;
+        ProxyUserBox.Text = coordinator.Proxy.Username ?? "";
 
         // The Store listing must stay free of commerce (see docs/store/donations.md): the support link is only
         // shown for the standalone build, where it is a project link rather than a Store transaction.
@@ -175,6 +178,24 @@ public partial class SettingsWindow : FluentWindow
         SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Documents, DocumentsFolderBox.Text);
         SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Compressed, CompressedFolderBox.Text);
         SetTyped(_coordinator, NovaDM.Helpers.FileCategory.Programs, ProgramsFolderBox.Text);
+
+        // Proxy: the password is taken from the box into memory and never persisted.
+        var proxy = new NovaDM.Engine.ProxyOptions
+        {
+            Enabled = ProxyEnabledBox.IsChecked == true,
+            Url = ProxyUrlBox.Text.Trim(),
+            Username = ProxyUserBox.Text.Trim(),
+            Password = ProxyPasswordBox.Password
+        };
+
+        if (proxy.Enabled && !proxy.IsUsable)
+        {
+            System.Windows.MessageBox.Show(this, "Enter a proxy address such as http://host:port.", "Settings",
+                System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _coordinator.ApplyProxy(proxy);
         _coordinator.MaxConcurrentDownloads = ConcurrentBox.SelectedItem is int concurrent ? concurrent : 3;
         _coordinator.SpeedLimitBytesPerSecond = kilobytes * 1024;
         _coordinator.CloseToTray = TrayToggle.IsChecked == true;

@@ -34,7 +34,7 @@ public sealed class DownloadManager
     private readonly Dictionary<long, RunningJob> _running = new();
     private readonly DownloadRepository _repo;
     private readonly RateLimiter _limiter = new();
-    private readonly HttpClient _http;
+    private HttpClient _http;
 
     public ObservableCollection<DownloadItem> Downloads { get; } = new();
     public DownloadRepository Repository => _repo;
@@ -68,6 +68,46 @@ public sealed class DownloadManager
             : DefaultDirectory;
     }
 
+    /// <summary>Proxy in effect for every outbound request. Change it through <see cref="ApplyProxy"/>.</summary>
+    public ProxyOptions Proxy { get; private set; } = new();
+
+    /// <summary>Replaces the shared client so a proxy change takes effect without a restart.</summary>
+    public void ApplyProxy(ProxyOptions options)
+    {
+        Proxy = options ?? new ProxyOptions();
+        var previous = _http;
+        _http = CreateHttpClient(Proxy);
+        ProxyRuntime.Current = Proxy;
+        try { previous.Dispose(); } catch (Exception) { /* in-flight requests keep their handler alive */ }
+    }
+
+    private static HttpClient CreateHttpClient(ProxyOptions proxy)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 20,
+            AutomaticDecompression = DecompressionMethods.None,
+            UseCookies = false, // cookies come from the browser extension via the Cookie header
+            MaxConnectionsPerServer = 64,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            EnableMultipleHttp2Connections = true
+        };
+
+        if (proxy.IsUsable && proxy.ToWebProxy() is { } webProxy)
+        {
+            handler.Proxy = webProxy;
+            handler.UseProxy = true;
+        }
+
+        return new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,        // stalls are detected per read inside DownloadJob
+            DefaultRequestVersion = HttpVersion.Version11 // one real TCP connection per segment
+        };
+    }
+
     public int MaxConcurrentDownloads { get; set; } = 3;
     public int DefaultSegments { get; set; } = 8;
     public string DefaultDirectory { get; set; } = AppPaths.DefaultDownloadDirectory;
@@ -86,22 +126,7 @@ public sealed class DownloadManager
     {
         _repo = repository ?? new DownloadRepository();
 
-        var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = true,
-            MaxAutomaticRedirections = 20,
-            AutomaticDecompression = DecompressionMethods.None,
-            UseCookies = false, // cookies come from the browser extension via the Cookie header
-            MaxConnectionsPerServer = 64,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-            ConnectTimeout = TimeSpan.FromSeconds(20),
-            EnableMultipleHttp2Connections = true
-        };
-        _http = new HttpClient(handler, disposeHandler: true)
-        {
-            Timeout = Timeout.InfiniteTimeSpan, // stalls are detected per read inside DownloadJob
-            DefaultRequestVersion = HttpVersion.Version11 // one real TCP connection per segment
-        };
+        _http = CreateHttpClient(Proxy);
     }
 
     // ------------------------------------------------------------ lifecycle
@@ -412,6 +437,9 @@ public sealed class DownloadManager
         await _repo.SetSettingAsync("max_concurrent", MaxConcurrentDownloads.ToString());
         await _repo.SetSettingAsync("default_segments", DefaultSegments.ToString());
         await _repo.SetSettingAsync("download_dir", DefaultDirectory);
+        await _repo.SetSettingAsync("proxy_enabled", Proxy.Enabled ? "1" : "0");
+        await _repo.SetSettingAsync("proxy_url", Proxy.Url);
+        await _repo.SetSettingAsync("proxy_username", Proxy.Username ?? "");
         foreach (var pair in CategoryDirectories)
             await _repo.SetSettingAsync("dir_" + pair.Key.ToString().ToLowerInvariant(), pair.Value);
     }
@@ -427,6 +455,15 @@ public sealed class DownloadManager
             DefaultSegments = Math.Clamp(segments, 1, 16);
         var dir = await _repo.GetSettingAsync("download_dir");
         if (!string.IsNullOrWhiteSpace(dir)) DefaultDirectory = dir;
+
+        // The password is never stored, so a proxy that needs one asks for it again each session.
+        var proxy = new ProxyOptions
+        {
+            Enabled = (await _repo.GetSettingAsync("proxy_enabled")) == "1",
+            Url = (await _repo.GetSettingAsync("proxy_url")) ?? "",
+            Username = (await _repo.GetSettingAsync("proxy_username")) ?? ""
+        };
+        if (proxy.Enabled) ApplyProxy(proxy);
 
         foreach (NovaDM.Helpers.FileCategory category in Enum.GetValues<NovaDM.Helpers.FileCategory>())
         {

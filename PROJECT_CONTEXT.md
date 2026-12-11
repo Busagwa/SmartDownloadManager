@@ -1454,3 +1454,28 @@ covers the batch rules separately (duplicates and invalid URLs skipped).
 look. Everything below the UI is proven.
 
 **Next in this batch:** proxy/auth (APP 4), then the scheduler (APP 3) with its own design doc.
+### APP 4 proxy support: core done and proven (2026-12-11)
+
+Design: `docs/design/proxy-auth.md`.
+
+- `ProxyOptions` (enabled, url, user name, session-only password) + `ProxyRuntime.Current` so the media layer uses
+  the same route without the engine reaching into Media.
+- `DownloadManager.CreateHttpClient` applies `WebProxy` (`BypassProxyOnLocal` so loopback is never proxied) and
+  credentials; `ApplyProxy` swaps the shared client live and disposes the old one.
+- Settings: `proxy_enabled`, `proxy_url`, `proxy_username` are persisted; **the password never is** - it lives in
+  memory for the session, which is also why a stolen downloads.db cannot leak it.
+- `YtDlpService.AddNetworkArgs` adds `--proxy <url with credentials>` so video downloads obey the same policy.
+- Settings window has a Proxy group (enable, URL, user name, password, with a note about the session-only password).
+
+Verified by `--selftest-proxy`, which starts an in-process TCP proxy and downloads from a host that cannot
+resolve:
+
+```
+probeTotalBytes 15 · status Completed · proxyRequests 3 · content NOVADM-PROXY-OK
+control without proxy: HttpRequestException "No such host is known"
+```
+
+The control run proves the proxy was the only possible route.
+
+**Still to do (second half of APP 4):** site authentication - 401/407 detection, a credential prompt, and a
+retry that keeps the password in memory only. The design covers it; not implemented yet.

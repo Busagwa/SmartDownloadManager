@@ -31,6 +31,7 @@ public static class SelfTest
     private const string RepairSwitch = "--selftest-toolrepair";
     private const string PlaylistSwitch = "--selftest-playlist";
     private const string AddManySwitch = "--selftest-addmany";
+    private const string ProxySwitch = "--selftest-proxy";
 
     public static string ResultPath { get; } = Path.Combine(Path.GetTempPath(), "novadm-selftest.json");
 
@@ -73,6 +74,7 @@ public static class SelfTest
         bool list = args.Any(a => a.Equals(ListSwitch, StringComparison.OrdinalIgnoreCase));
         bool repair = args.Any(a => a.Equals(RepairSwitch, StringComparison.OrdinalIgnoreCase));
         bool addMany = args.Any(a => a.Equals(AddManySwitch, StringComparison.OrdinalIgnoreCase));
+        bool proxyCheck = args.Any(a => a.Equals(ProxySwitch, StringComparison.OrdinalIgnoreCase));
 
         string? playlistFixture = null;
         for (int i = 0; i < args.Length; i++)
@@ -84,10 +86,16 @@ public static class SelfTest
             }
         }
 
-        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && playlistFixture is null) return false;
+        if (url is null && mediaUrl is null && duplicateUrl is null && !folders && !list && !repair && !addMany && !proxyCheck && playlistFixture is null) return false;
 
         // Run on the thread pool: blocking the UI thread here would deadlock, because the probe's awaits
         // would try to resume on that same blocked thread.
+        if (proxyCheck)
+        {
+            exitCode = Task.Run(RunProxyCheckAsync).GetAwaiter().GetResult();
+            return true;
+        }
+
         if (addMany)
         {
             exitCode = Task.Run(RunAddManyCheckAsync).GetAwaiter().GetResult();
@@ -128,6 +136,133 @@ public static class SelfTest
             ? Task.Run(() => RunMediaProbeTwiceAsync(mediaUrl)).GetAwaiter().GetResult()
             : Task.Run(() => RunProbeAsync(url!)).GetAwaiter().GetResult();
         return true;
+    }
+
+    /// <summary>
+    /// Proves the proxy actually carries traffic, using a host that cannot resolve: if the bytes arrive, the
+    /// only route was our local proxy. A control run with the proxy disabled must fail.
+    /// </summary>
+    private static async Task<int> RunProxyCheckAsync()
+    {
+        var result = new Dictionary<string, object?>();
+        string workDirectory = Path.Combine(Path.GetTempPath(), "novadm-proxy-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        const string payload = "NOVADM-PROXY-OK";
+        const string unreachable = "http://novadm-proxy-test.invalid/file.bin";
+
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        int seen = 0;
+        CancellationTokenSource? stop = null;
+
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            listener.Start();
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            stop = new CancellationTokenSource();
+
+            // Minimal HTTP proxy: accept, read the request head, answer with a fixed body.
+            _ = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    System.Net.Sockets.TcpClient client;
+                    try { client = await listener.AcceptTcpClientAsync(stop.Token); }
+                    catch (Exception) { break; }
+
+                    _ = Task.Run(async () =>
+                    {
+                        using (client)
+                        {
+                            try
+                            {
+                                var stream = client.GetStream();
+                                var buffer = new byte[8192];
+                                int total = 0;
+                                while (total < buffer.Length)
+                                {
+                                    int read = await stream.ReadAsync(buffer.AsMemory(total), stop.Token);
+                                    if (read <= 0) break;
+                                    total += read;
+                                    string head = System.Text.Encoding.ASCII.GetString(buffer, 0, total);
+                                    if (head.Contains("\r\n\r\n")) break;
+                                }
+
+                                Interlocked.Increment(ref seen);
+                                byte[] body = System.Text.Encoding.UTF8.GetBytes(payload);
+                                string responseHead =
+                                    "HTTP/1.1 200 OK\r\n" +
+                                    "Content-Type: application/octet-stream\r\n" +
+                                    $"Content-Length: {body.Length}\r\n" +
+                                    "Connection: close\r\n\r\n";
+
+                                await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(responseHead), stop.Token);
+                                await stream.WriteAsync(body, stop.Token);
+                                await stream.FlushAsync(stop.Token);
+                            }
+                            catch (Exception) { /* the control run closes abruptly; that is expected */ }
+                        }
+                    }, stop.Token);
+                }
+            }, stop.Token);
+
+            var repository = new NovaDM.Data.DownloadRepository(Path.Combine(workDirectory, "proxy.db"));
+            await repository.InitializeAsync().ConfigureAwait(false);
+            var manager = new DownloadManager(repository) { DefaultDirectory = workDirectory, Headless = true };
+            manager.ApplyProxy(new ProxyOptions { Enabled = true, Url = $"http://127.0.0.1:{port}" });
+
+            var item = await manager.AddAsync(new AddDownloadRequest(unreachable)).ConfigureAwait(false);
+            result["probeTotalBytes"] = item.TotalBytes;
+
+            manager.Start(item);
+            for (int i = 0; i < 60 && item.Status is DownloadStatus.Paused or DownloadStatus.Stopped or DownloadStatus.Queued
+                or DownloadStatus.Connecting or DownloadStatus.Downloading or DownloadStatus.Merging; i++)
+            {
+                await Task.Delay(250).ConfigureAwait(false);
+            }
+
+            result["status"] = item.Status.ToString();
+            result["proxyRequests"] = seen;
+
+            string file = item.FullPath;
+            string content = File.Exists(file) ? await File.ReadAllTextAsync(file).ConfigureAwait(false) : "";
+            result["content"] = content;
+
+            bool proxied = item.Status == DownloadStatus.Completed && content == payload && seen > 0;
+
+            // Control: with the proxy off, the unresolvable host must fail.
+            manager.ApplyProxy(new ProxyOptions { Enabled = false });
+            bool controlFailed = false;
+            string controlError = "";
+            try
+            {
+                await manager.AddAsync(new AddDownloadRequest("http://novadm-proxy-test.invalid/other.bin")).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                controlFailed = true;
+                controlError = ex.GetType().Name + ": " + ex.Message;
+            }
+            result["controlFailedWithoutProxy"] = controlFailed;
+            result["controlError"] = controlError;
+
+            result["ok"] = proxied && controlFailed;
+            Write(result);
+            return proxied && controlFailed ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            result["ok"] = false;
+            result["errorCode"] = ex.GetType().Name;
+            result["errorMessage"] = ex.Message;
+            Write(result);
+            return 3;
+        }
+        finally
+        {
+            try { stop?.Cancel(); } catch { }
+            try { listener.Stop(); } catch { }
+            try { Directory.Delete(workDirectory, true); } catch { }
+        }
     }
 
     /// <summary>

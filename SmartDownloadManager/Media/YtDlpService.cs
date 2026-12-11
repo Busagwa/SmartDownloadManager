@@ -432,6 +432,15 @@ public sealed class YtDlpService
 
     private static void AddNetworkArgs(List<string> args, MediaNetworkOptions? net)
     {
+        // Same route as the engine: when a proxy is configured, yt-dlp must use it too or video downloads
+        // would silently bypass the user's network policy.
+        var proxy = NovaDM.Engine.ProxyRuntime.Current;
+        if (proxy.IsUsable)
+        {
+            string proxyUrl = proxy.ToToolUrl();
+            if (proxyUrl.Length > 0) { args.Add("--proxy"); args.Add(proxyUrl); }
+        }
+
         if (net is null) return;
         if (!string.IsNullOrWhiteSpace(net.Referer)) { args.Add("--referer"); args.Add(net.Referer); }
         if (!string.IsNullOrWhiteSpace(net.UserAgent)) { args.Add("--user-agent"); args.Add(net.UserAgent); }

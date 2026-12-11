@@ -68,6 +68,10 @@ public sealed class DownloadCoordinator
 
     public Task<(int Added, int Skipped)> AddManyAsync(IEnumerable<AddDownloadRequest> requests) => _manager.AddManyAsync(requests);
 
+    /// <summary>Current proxy, and applying a new one (settings window calls this on Save).</summary>
+    public ProxyOptions Proxy => _manager.Proxy;
+    public void ApplyProxy(ProxyOptions options) => _manager.ApplyProxy(options);
+
     public Task<int> ExportListAsync(string path) => _manager.ExportListAsync(path);
     public Task<(int Added, int Skipped)> ImportListAsync(string path) => _manager.ImportListAsync(path);
 
