@@ -339,6 +339,13 @@ public sealed class DownloadManager
         Persist(item);
     }
 
+    /// <summary>Changes the queue priority (0 Low, 1 Normal, 2 High) and saves it.</summary>
+    public void SetPriority(DownloadItem item, int priority)
+    {
+        item.Priority = Math.Clamp(priority, 0, 2);
+        Persist(item);
+    }
+
     /// <summary>Starts whatever is due and allowed. Called on a timer; safe to call at any time.</summary>
     public void PumpSchedule()
     {

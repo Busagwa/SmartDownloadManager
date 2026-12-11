@@ -22,6 +22,9 @@ public partial class SettingsWindow : FluentWindow
         ProxyEnabledBox.IsChecked = coordinator.Proxy.Enabled;
         ProxyUrlBox.Text = coordinator.Proxy.Url;
         ProxyUserBox.Text = coordinator.Proxy.Username ?? "";
+        ScheduleEnabledBox.IsChecked = coordinator.ScheduleWindow.Enabled;
+        WindowStartBox.Text = coordinator.ScheduleWindow.Start.ToString(@"hh\:mm");
+        WindowEndBox.Text = coordinator.ScheduleWindow.End.ToString(@"hh\:mm");
 
         // The Store listing must stay free of commerce (see docs/store/donations.md): the support link is only
         // shown for the standalone build, where it is a project link rather than a Store transaction.
@@ -196,6 +199,21 @@ public partial class SettingsWindow : FluentWindow
         }
 
         _coordinator.ApplyProxy(proxy);
+
+        if (!TimeSpan.TryParse(WindowStartBox.Text.Trim(), out var windowStart) ||
+            !TimeSpan.TryParse(WindowEndBox.Text.Trim(), out var windowEnd))
+        {
+            System.Windows.MessageBox.Show(this, "Enter the window times as HH:mm, for example 02:00.", "Settings",
+                System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _coordinator.ScheduleWindow = new NovaDM.Engine.ScheduleWindow
+        {
+            Enabled = ScheduleEnabledBox.IsChecked == true,
+            Start = windowStart,
+            End = windowEnd
+        };
         _coordinator.MaxConcurrentDownloads = ConcurrentBox.SelectedItem is int concurrent ? concurrent : 3;
         _coordinator.SpeedLimitBytesPerSecond = kilobytes * 1024;
         _coordinator.CloseToTray = TrayToggle.IsChecked == true;

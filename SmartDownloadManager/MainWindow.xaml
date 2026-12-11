@@ -162,6 +162,13 @@
                             <MenuItem Header="Resume" Click="Resume_Click" />
                             <MenuItem Header="Pause" Click="Pause_Click" />
                             <MenuItem Header="Delete..." Click="Delete_Click" />
+                            <Separator />
+                            <MenuItem Header="Priority">
+                                <MenuItem Header="High" Tag="2" Click="Priority_Click" />
+                                <MenuItem Header="Normal" Tag="1" Click="Priority_Click" />
+                                <MenuItem Header="Low" Tag="0" Click="Priority_Click" />
+                            </MenuItem>
+                            <MenuItem Header="Schedule..." Click="Schedule_Click" />
                         </ContextMenu>
                     </DataGrid.ContextMenu>
 

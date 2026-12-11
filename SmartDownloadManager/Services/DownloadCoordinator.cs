@@ -72,6 +72,14 @@ public sealed class DownloadCoordinator
     public ProxyOptions Proxy => _manager.Proxy;
     public void ApplyProxy(ProxyOptions options) => _manager.ApplyProxy(options);
 
+    public void SetPriority(DownloadItem item, int priority) => _manager.SetPriority(item, priority);
+    public void Schedule(DownloadItem item, DateTimeOffset when) => _manager.Schedule(item, when);
+    public NovaDM.Engine.ScheduleWindow ScheduleWindow
+    {
+        get => _manager.ScheduleWindow;
+        set => _manager.ScheduleWindow = value;
+    }
+
     public Task<int> ExportListAsync(string path) => _manager.ExportListAsync(path);
     public Task<(int Added, int Skipped)> ImportListAsync(string path) => _manager.ImportListAsync(path);
 

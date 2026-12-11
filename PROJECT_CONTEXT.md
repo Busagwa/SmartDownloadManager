@@ -1572,3 +1572,21 @@ same object produced a false failure - the status is now snapshotted before pump
 
 Still to do: the UI (priority menu, Schedule... dialog, window times in Settings, Scheduled in the grid), then cut
 0.10.0.
+### Scheduler: UI complete (2026-12-11)
+
+- Right-click menu: **Priority** (High/Normal/Low, applies to every selected row) and **Schedule...**.
+- `Views/SchedulePrompt` - code-built date + 24h time picker; the chosen local time is converted with
+  `TimeZoneInfo.Local` before being stored as UTC.
+- Settings has a **Download window** group (enable, from/to as HH:mm) with the explicit note that running
+  downloads are never stopped when the window closes.
+- A `Scheduled` row shows as "Scheduled" because the grid binds the enum directly; priority is persisted but not
+  shown as a column yet (deliberate: the menu is enough for now, a column can come with the next UI pass).
+
+Full suite after the change - all eight pass:
+
+```
+toolrepair ok · addmany ok · list ok · folders ok · schedule ok · proxy ok · auth ok · schedule-pump ok
+```
+
+Pending before the Friday release: manual look at the playlist dialog, the schedule dialog and the version label
+in a Store build; then build 0.10.0 (installer + MSIX), write the notes, upload extension 0.5.1.

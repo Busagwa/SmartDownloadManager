@@ -421,6 +421,28 @@ public partial class MainWindow : FluentWindow
             _coordinator.Stop(item);
     }
 
+    private void Priority_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem { Tag: string tag } || !int.TryParse(tag, out int priority))
+            return;
+
+        foreach (var selected in DownloadsGrid.SelectedItems.Cast<NovaDM.Models.DownloadItem>().ToList())
+            _coordinator.SetPriority(selected, priority);
+
+        _view.Refresh();
+    }
+
+    private void Schedule_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = DownloadsGrid.SelectedItems.Cast<NovaDM.Models.DownloadItem>().ToList();
+        if (selected.Count == 0) return;
+
+        if (!NovaDM.Views.SchedulePrompt.TryAsk(this, DateTimeOffset.Now.AddMinutes(5), out var when)) return;
+
+        foreach (var item in selected) _coordinator.Schedule(item, when);
+        _view.Refresh();
+    }
+
     private async void Delete_Click(object sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 
     private async Task DeleteSelectedAsync()

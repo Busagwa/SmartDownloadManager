@@ -95,6 +95,16 @@
             </Grid>
             <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
                        Text="The password is kept in memory only and is never written to disk. Leave it empty if the proxy does not need one." />
+            <TextBlock Text="Download window" FontWeight="SemiBold" Margin="0,20,0,6" />
+            <CheckBox x:Name="ScheduleEnabledBox" Content="Only start scheduled downloads inside a daily window" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="From" VerticalAlignment="Center" />
+                <ui:TextBox x:Name="WindowStartBox" Width="70" Margin="8,0,16,0" PlaceholderText="02:00" />
+                <TextBlock Text="to" VerticalAlignment="Center" />
+                <ui:TextBox x:Name="WindowEndBox" Width="70" Margin="8,0,0,0" PlaceholderText="06:00" />
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"
+                       Text="Downloads already running are never stopped when the window closes; it only decides when new ones may start." />
             <TextBlock Text="Video tools" FontWeight="SemiBold" Margin="0,20,0,6" />
             <StackPanel Orientation="Horizontal">
                 <TextBlock x:Name="ToolsVersionText" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,12,0"
