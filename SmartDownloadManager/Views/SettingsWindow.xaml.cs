@@ -16,6 +16,10 @@ public partial class SettingsWindow : FluentWindow
     public SettingsWindow(DownloadCoordinator coordinator)
     {
         InitializeComponent();
+
+        // Cap the height to the usable screen: on a 1280x800 laptop at 150% the old fixed height pushed the
+        // Save/Cancel row below the taskbar with no way to reach it.
+        MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 40);
         _coordinator = coordinator;
 
         FolderBox.Text = coordinator.DefaultDirectory;
