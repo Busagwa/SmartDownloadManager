@@ -1672,3 +1672,9 @@ Error until reselected and resumed. media-tools.log shows two things:
 Implemented: `IsTransientMediaError` (403, 429, HTTP 5xx, timeouts, connection resets) + `_mediaAttempts`;
 RunMediaAsync schedules up to 2 automatic retries after 8 s and 16 s; manual Resume resets the counter.
 Pending design: bundle Deno and pass `--js-runtimes deno:<path>` (installer grows by the runtime size).
+### NEXT BATCH (deferred by the user, 2026-12-18)
+
+- **Bundle Deno with NovaDM and pass `--js-runtimes deno:<path>` to yt-dlp.** Removes the
+  "No supported JavaScript runtime could be found" warning that yt-dlp prints before every YouTube download and
+  should reduce the 403s seen on large batches. Estimate: +30-40 MB on the installer; needs its own verification.
+  Deliberately deferred - not part of 0.10.4.
