@@ -108,6 +108,9 @@ public sealed class DownloadManager
         };
     }
 
+    /// <summary>HTTP jobs currently running. The coordinator adds this to its media runs to enforce the slot limit.</summary>
+    public int RunningJobCount { get { lock (_gate) return _running.Count; } }
+
     /// <summary>Daily window in which scheduled downloads may start. Disabled means "any time".</summary>
     public ScheduleWindow ScheduleWindow { get; set; } = new();
 

@@ -55,6 +55,8 @@ public sealed class DownloadCoordinator
     private readonly DownloadManager _manager = new();
     private readonly object _gate = new();
     private readonly Dictionary<long, MediaJobSpec> _specs = new();
+    private readonly List<DownloadItem> _mediaQueue = new();
+    private System.Threading.Timer? _mediaPumpTimer;
     private readonly Dictionary<long, MediaRun> _mediaRuns = new();
 
     public YtDlpService YtDlp { get; } = new();
@@ -127,10 +129,18 @@ public sealed class DownloadCoordinator
         CloseToTray = (await repo.GetSettingAsync("close_to_tray")) != "0";
         NotifyOnComplete = (await repo.GetSettingAsync("notify_complete")) != "0";
         MonitorClipboard = (await repo.GetSettingAsync("monitor_clipboard")) != "0";
+
+        // Waiting media items are retried on a short timer: a slot may free up through an HTTP job finishing,
+        // a paused item, or the user raising "Simultaneous downloads".
+        _mediaPumpTimer ??= new System.Threading.Timer(_ => { try { PumpMediaQueue(); } catch (Exception) { } },
+            null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
     public async Task ShutdownAsync()
     {
+        _mediaPumpTimer?.Dispose();
+        _mediaPumpTimer = null;
+
         List<MediaRun> runs;
         lock (_gate)
         {
@@ -269,6 +279,12 @@ public sealed class DownloadCoordinator
         _manager.PauseAll();
         lock (_gate)
         {
+            foreach (var waiting in _mediaQueue)
+            {
+                waiting.Status = DownloadStatus.Paused;
+            }
+            _mediaQueue.Clear();
+
             foreach (var run in _mediaRuns.Values)
             {
                 run.CancelStatus = DownloadStatus.Paused;
@@ -282,6 +298,7 @@ public sealed class DownloadCoordinator
         MediaRun? run;
         lock (_gate)
         {
+            _mediaQueue.Remove(item);
             _mediaRuns.TryGetValue(item.Id, out run);
             if (run is not null)
             {
@@ -310,6 +327,7 @@ public sealed class DownloadCoordinator
                 }
                 else if (item.Status != DownloadStatus.Completed)
                 {
+                    _mediaQueue.Remove(item);
                     item.Status = status;
                 }
             }
@@ -327,17 +345,55 @@ public sealed class DownloadCoordinator
     {
         if (!_specs.TryGetValue(item.Id, out var spec)) return;
 
-        MediaRun run;
+        MediaRun? run = null;
         lock (_gate)
         {
             if (_mediaRuns.ContainsKey(item.Id)) return;
+
+            // "Simultaneous downloads" applies to video jobs too. Before this gate a 100-item playlist could
+            // start a yt-dlp process per pick at once - and YouTube answered several of them with 403.
+            if (_mediaRuns.Count + _manager.RunningJobCount >= _manager.MaxConcurrentDownloads)
+            {
+                if (!_mediaQueue.Contains(item)) _mediaQueue.Add(item);
+                if (item.Status != DownloadStatus.Queued) item.Status = DownloadStatus.Queued;
+                return;
+            }
+
             run = new MediaRun();
             _mediaRuns[item.Id] = run;
         }
 
+        LaunchMedia(item, spec, run);
+    }
+
+    private void LaunchMedia(DownloadItem item, MediaJobSpec spec, MediaRun run)
+    {
         item.ErrorMessage = null;
         item.Status = DownloadStatus.Connecting;
         _ = Task.Run(() => RunMediaAsync(item, spec, run));
+    }
+
+    /// <summary>Starts waiting media items while slots are free. Runs on a short timer and after every finish.</summary>
+    private void PumpMediaQueue()
+    {
+        List<(DownloadItem Item, MediaJobSpec Spec, MediaRun Run)> starts = new();
+        lock (_gate)
+        {
+            while (_mediaQueue.Count > 0 &&
+                   _mediaRuns.Count + _manager.RunningJobCount < _manager.MaxConcurrentDownloads)
+            {
+                var next = _mediaQueue[0];
+                _mediaQueue.RemoveAt(0);
+                if (next.Status != DownloadStatus.Queued || !_specs.TryGetValue(next.Id, out var nextSpec)) continue;
+                if (_mediaRuns.ContainsKey(next.Id)) continue;
+
+                var nextRun = new MediaRun();
+                _mediaRuns[next.Id] = nextRun;
+                starts.Add((next, nextSpec, nextRun));
+            }
+        }
+
+        foreach (var start in starts) LaunchMedia(start.Item, start.Spec, start.Run);
     }
 
     private async Task RunMediaAsync(DownloadItem item, MediaJobSpec spec, MediaRun run)
@@ -388,6 +444,7 @@ public sealed class DownloadCoordinator
             lock (_gate) _mediaRuns.Remove(item.Id);
             run.Cts.Dispose();
             run.Done.TrySetResult();
+            try { PumpMediaQueue(); } catch (Exception) { }
 
             if (item.Status is DownloadStatus.Completed or DownloadStatus.Error)
             {

@@ -1644,3 +1644,17 @@ playlists get their own message. `MediaCard` (quality picker) is hidden for play
 
 Version 0.10.2 built: installer sha256 `82A9E53B...FAE8A1`, MSIX 0.10.2.0 runFullTrust only.
 Lesson: test the entry point the user actually uses (paste -> Analyze), not just the functions below it.
+### 0.10.3 - video jobs now obey "Simultaneous downloads" (2026-12-18)
+
+First successful playlist run showed the picker working (100 entries, Download now (100)) but 8 active yt-dlp
+jobs with the setting at 3, and the media-tools.log filled with `HTTP Error 403: Forbidden`. The
+MaxConcurrentDownloads gate only existed in DownloadManager.ProcessQueue (HTTP jobs); StartMedia never checked it.
+
+- `DownloadManager.RunningJobCount` exposes the running HTTP count.
+- Coordinator: `_mediaQueue` + `_mediaPumpTimer` (1 s) + `PumpMediaQueue()`; StartMedia queues the item
+  (Status Queued) when `_mediaRuns.Count + RunningJobCount >= MaxConcurrentDownloads`. Pump on run finish and on
+  the timer; Interrupt/Delete/PauseAll remove waiting items.
+- Connections per download never applies to video jobs (yt-dlp, MaxSegments = 1) - by design.
+
+Installer 0.10.3 sha256 `1D905415...8DD127D`; MSIX 0.10.3.0 built. Note: first Inno build failed with
+EndUpdateResource 110 (file locked by antivirus/scan); retry after 5 s succeeded.
