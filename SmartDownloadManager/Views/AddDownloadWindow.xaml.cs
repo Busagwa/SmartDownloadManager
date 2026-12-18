@@ -118,7 +118,16 @@ public partial class AddDownloadWindow : FluentWindow
 
             if (info is { IsPlaylist: true })
             {
-                SetStatus("This link is a playlist. Paste the link of a single video.", error: true);
+                // A playlist with usable entries goes to the picker (ShowMedia shows the selection panel for it).
+                if (info.PlaylistEntries.Count > 0)
+                {
+                    ShowMedia(url, info);
+                    return;
+                }
+
+                SetStatus(info.PlaylistEntryCount > 0
+                    ? $"This playlist has {info.PlaylistEntryCount} entries, but none with a usable link."
+                    : "This playlist has no downloadable entries.", error: true);
                 return;
             }
             if (info is { Formats.Count: > 0 })
@@ -188,6 +197,7 @@ public partial class AddDownloadWindow : FluentWindow
 
         if (info.IsPlaylist && info.PlaylistEntries.Count > 0)
         {
+            MediaCard.Visibility = Visibility.Collapsed;   // a playlist has no single-video quality to pick
             ShowPlaylist(info);
             SetStatus($"This link contains {info.PlaylistEntryCount} video(s); {info.PlaylistEntries.Count} can be queued.");
             return;

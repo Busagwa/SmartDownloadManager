@@ -1632,3 +1632,15 @@ Found while preparing the manual checks for 0.10.0, before any user tested a pla
 Version bumped to **0.10.1**; `NovaDM-Setup-0.10.1.exe` sha256 `AFD5E8DF...416E2E`; `NovaDM-0.10.1.0-x64.msix`
 rebuilt and validated (runFullTrust only). 0.10.0 assets were already published to GitHub and submitted to the
 Store before the bug was found: they must be replaced by 0.10.1.
+### 0.10.2 - the dialog still refused playlists (2026-12-18)
+
+First real manual test on 0.10.1 pasted a genuine YouTube playlist URL and got
+"This link is a playlist. Paste the link of a single video." That guard lives in
+`AddDownloadWindow.AnalyzeAsync` (written before the picker existed) and returned before `ShowMedia` could ever
+show the panel. The parser/queue tests never went through the dialog, so they could not see it.
+
+Fix: a playlist with usable entries calls `ShowMedia` (which already shows PlaylistCard); empty/unusable
+playlists get their own message. `MediaCard` (quality picker) is hidden for playlists.
+
+Version 0.10.2 built: installer sha256 `82A9E53B...FAE8A1`, MSIX 0.10.2.0 runFullTrust only.
+Lesson: test the entry point the user actually uses (paste -> Analyze), not just the functions below it.
