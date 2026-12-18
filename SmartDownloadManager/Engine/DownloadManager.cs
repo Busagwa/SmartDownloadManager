@@ -113,6 +113,12 @@ public sealed class DownloadManager
 
     private Timer? _scheduleTimer;
 
+    /// <summary>
+    /// Optional router: return true when the item was started elsewhere (the coordinator's media path). Without
+    /// it the pump falls back to the ordinary HTTP queue.
+    /// </summary>
+    public Func<DownloadItem, bool>? StartInterceptor { get; set; }
+
     public int MaxConcurrentDownloads { get; set; } = 3;
     public int DefaultSegments { get; set; } = 8;
     public string DefaultDirectory { get; set; } = AppPaths.DefaultDownloadDirectory;
@@ -355,7 +361,14 @@ public sealed class DownloadManager
         var now = DateTimeOffset.UtcNow;
         foreach (var item in DownloadScheduler.ComputeEligible(now, snapshot, ScheduleWindow))
         {
-            // Start() is idempotent: it ignores running or already queued items and respects the slot limit.
+            // Only items still waiting for their time are pumped. Anything already Queued was started by hand
+            // and is on its way; re-routing it here would start it twice.
+            if (item.Status != DownloadStatus.Scheduled) continue;
+
+            // The coordinator installs this so a scheduled video is started through yt-dlp rather than the
+            // direct-HTTP engine (which would fetch the watch page and fail with "not a file").
+            if (StartInterceptor?.Invoke(item) == true) continue;
+
             Start(item);
         }
     }

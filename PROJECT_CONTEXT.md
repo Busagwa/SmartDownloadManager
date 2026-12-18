@@ -1612,3 +1612,23 @@ validated (runFullTrust only). Tag `v0.10.0` force-updated to the commit contain
 
 **Trap recorded again:** `$t = $t.Replace(a,b) | ForEach-Object { ... }` reports the loop body even when the
 replace matched nothing. Assert with `.Contains` after writing, not with the pipeline.
+### 0.10.1 - playlist picks were not media items (2026-12-18)
+
+Found while preparing the manual checks for 0.10.0, before any user tested a playlist:
+
+1. `DownloadCoordinator.AddAsync`'s batch branch used `_manager.AddManyAsync`, which inserts **plain** items with
+   no `MediaJobSpec`. `Resume` then fell through to the HTTP engine, which fetched the YouTube watch page and
+   raised NotAFileException ("That link is a web page, not a file"). The offline test only proved queueing, not
+   starting. Fix: each pick is registered like a single video - `RegisterExternalAsync` + spec in `_specs` +
+   persisted `media:<id>` setting - and the playlist title becomes the file name (`AddDownloadWindow` now passes
+   `FileName = entry.Title`).
+2. The scheduler pump called `_manager.Start(item)` directly, which would send a due **media** item to the HTTP
+   engine too. Fix: `DownloadManager.StartInterceptor` - PumpSchedule asks it first and the coordinator returns
+   true after `StartMedia`. PumpSchedule now only pumps items with status `Scheduled` (Queued items are already
+   on their way).
+3. Covered: `--selftest-schedule-pump` now asserts the interceptor is called and the item stays Scheduled until
+   the router takes it. All self-tests green.
+
+Version bumped to **0.10.1**; `NovaDM-Setup-0.10.1.exe` sha256 `AFD5E8DF...416E2E`; `NovaDM-0.10.1.0-x64.msix`
+rebuilt and validated (runFullTrust only). 0.10.0 assets were already published to GitHub and submitted to the
+Store before the bug was found: they must be replaced by 0.10.1.

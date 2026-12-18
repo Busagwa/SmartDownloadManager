@@ -347,7 +347,8 @@ public partial class AddDownloadWindow : FluentWindow
                     .Select(entry => new NovaDM.Engine.AddDownloadRequest(entry.Url)
                     {
                         SaveDirectory = folder,
-                        Segments = segmentCount
+                        Segments = segmentCount,
+                        FileName = entry.Title
                     })
                     .ToList()
             };

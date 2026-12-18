@@ -99,6 +99,15 @@ public sealed class DownloadCoordinator
     public async Task InitializeAsync()
     {
         _manager.DownloadFinished += (_, item) => DownloadFinished?.Invoke(this, item);
+
+        // The scheduler pump asks here before starting a due item: media items need StartMedia, not the HTTP job.
+        _manager.StartInterceptor = item =>
+        {
+            if (!_specs.ContainsKey(item.Id)) return false;
+            StartMedia(item);
+            return true;
+        };
+
         await _manager.InitializeAsync(autoResumeInterrupted: false); // interrupted items come back Paused
 
         var repo = _manager.Repository;
@@ -151,16 +160,45 @@ public sealed class DownloadCoordinator
     // ------------------------------------------------------------ add
     public async Task AddAsync(AddDownloadResult r)
     {
-        // Playlist selection: insert every pick as its own paused item, then start them if asked. No probe
-        // here - the flat dump already gave us the URLs and each job probes when it starts.
+        // Playlist selection: every pick is a VIDEO, so it must be registered as a media item (with a job spec)
+        // exactly like a single video. Inserting it as a plain download would send it to the HTTP engine, which
+        // fetches the watch page and rejects it as "not a file".
         if (r.Batch is { Count: > 0 } batch)
         {
-            (int added, _) = await _manager.AddManyAsync(batch);
-            if (added > 0 && r.StartNow)
+            foreach (var pick in batch)
             {
-                var picked = new HashSet<string>(batch.Select(b => b.Url), StringComparer.OrdinalIgnoreCase);
-                foreach (var queued in Downloads.Where(i => picked.Contains(i.Url)).ToList())
-                    _manager.Start(queued);
+                if (string.IsNullOrWhiteSpace(pick.Url)) continue;
+
+                string directory = string.IsNullOrWhiteSpace(pick.SaveDirectory) ? r.SaveDirectory : pick.SaveDirectory!;
+
+                // Skip anything already queued (including earlier picks of this same batch).
+                if (Downloads.Any(i => string.Equals(i.Url, pick.Url, StringComparison.OrdinalIgnoreCase) &&
+                                       i.Status != DownloadStatus.Error))
+                    continue;
+
+                string title = string.IsNullOrWhiteSpace(pick.FileName) ? "video" : FileNameHelper.Sanitize(pick.FileName);
+                string pickName = FileNameHelper.GetUniqueName(
+                    directory,
+                    title + ".mp4",
+                    candidate => Downloads.Any(i => string.Equals(
+                        i.FullPath, Path.Combine(directory, candidate), StringComparison.OrdinalIgnoreCase)));
+
+                var pickItem = new DownloadItem
+                {
+                    Url = pick.Url,
+                    SaveDirectory = directory,
+                    FileName = pickName,
+                    MaxSegments = 1,
+                    Status = DownloadStatus.Paused,
+                    DateAdded = DateTime.UtcNow
+                };
+                await _manager.RegisterExternalAsync(pickItem);
+
+                var pickSpec = new MediaJobSpec { Url = pick.Url };
+                _specs[pickItem.Id] = pickSpec;
+                await SetSettingAsync(SpecKey(pickItem.Id), JsonSerializer.Serialize(pickSpec));
+
+                if (r.StartNow) Resume(pickItem);   // Resume routes through _specs to StartMedia
             }
             return;
         }

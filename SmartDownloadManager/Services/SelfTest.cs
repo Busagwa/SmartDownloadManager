@@ -260,6 +260,16 @@ public static class SelfTest
                 && statusBeforePump == DownloadStatus.Scheduled
                 && due.Status != DownloadStatus.Scheduled;
 
+            // A due media item must be handed to the coordinator's router instead of the HTTP engine. Here a
+            // stub interceptor proves PumpSchedule honours it; the coordinator uses this to run yt-dlp.
+            bool intercepted = false;
+            reloaded.StartInterceptor = candidate => { intercepted = candidate.Id == item.Id; return intercepted; };
+            reloaded.Schedule(due, DateTimeOffset.UtcNow);
+            reloaded.PumpSchedule();
+            result["interceptorCalled"] = intercepted;
+            result["statusWhenIntercepted"] = due.Status.ToString();
+            ok = ok && intercepted && due.Status == DownloadStatus.Scheduled;
+
             result["ok"] = ok;
             Write(result);
             return ok ? 0 : 3;
