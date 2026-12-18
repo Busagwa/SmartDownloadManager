@@ -56,6 +56,7 @@ public sealed class DownloadCoordinator
     private readonly object _gate = new();
     private readonly Dictionary<long, MediaJobSpec> _specs = new();
     private readonly List<DownloadItem> _mediaQueue = new();
+    private readonly Dictionary<long, int> _mediaAttempts = new();
     private System.Threading.Timer? _mediaPumpTimer;
     private readonly Dictionary<long, MediaRun> _mediaRuns = new();
 
@@ -266,7 +267,11 @@ public sealed class DownloadCoordinator
     public void Resume(DownloadItem item)
     {
         if (item.Status == DownloadStatus.Completed) return;
-        if (_specs.ContainsKey(item.Id)) StartMedia(item);
+        if (_specs.ContainsKey(item.Id))
+        {
+            lock (_gate) _mediaAttempts.Remove(item.Id);
+            StartMedia(item);
+        }
         else _manager.Resume(item);
     }
 
@@ -396,8 +401,23 @@ public sealed class DownloadCoordinator
         foreach (var start in starts) LaunchMedia(start.Item, start.Spec, start.Run);
     }
 
+    /// <summary>
+    /// YouTube answers 403/429 or drops a connection part way through often enough that a failed video is
+    /// usually retried by hand. Those are transient; a 404 or an unsupported URL is not.
+    /// </summary>
+    private static bool IsTransientMediaError(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return false;
+        return message.Contains("403") || message.Contains("429") || message.Contains("HTTP Error 5")
+            || message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Temporary failure", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Connection reset", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Remote end closed", StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task RunMediaAsync(DownloadItem item, MediaJobSpec spec, MediaRun run)
     {
+        string? failure = null;
         try
         {
             var request = new MediaDownloadRequest
@@ -433,6 +453,7 @@ public sealed class DownloadCoordinator
         }
         catch (Exception ex)
         {
+            failure = ex.Message;
             item.ErrorMessage = ex.Message;
             item.Status = DownloadStatus.Error;
         }
@@ -445,6 +466,33 @@ public sealed class DownloadCoordinator
             run.Cts.Dispose();
             run.Done.TrySetResult();
             try { PumpMediaQueue(); } catch (Exception) { }
+
+            // Automatic retry for a transient failure, twice, with a growing delay. The item shows Error in the
+            // meantime; if the user presses Resume themselves the attempt budget is reset.
+            if (failure is not null && IsTransientMediaError(failure))
+            {
+                int attempt;
+                lock (_gate)
+                {
+                    _mediaAttempts.TryGetValue(item.Id, out attempt);
+                    attempt++;
+                    _mediaAttempts[item.Id] = attempt;
+                }
+
+                if (attempt <= 2)
+                {
+                    int delaySeconds = attempt * 8;
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(delaySeconds)).ConfigureAwait(false);
+                        lock (_gate)
+                        {
+                            if (item.Status != DownloadStatus.Error) return;   // the user already acted
+                        }
+                        StartMedia(item);
+                    });
+                }
+            }
 
             if (item.Status is DownloadStatus.Completed or DownloadStatus.Error)
             {

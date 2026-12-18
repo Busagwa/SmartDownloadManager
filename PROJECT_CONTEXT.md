@@ -1658,3 +1658,17 @@ MaxConcurrentDownloads gate only existed in DownloadManager.ProcessQueue (HTTP j
 
 Installer 0.10.3 sha256 `1D905415...8DD127D`; MSIX 0.10.3.0 built. Note: first Inno build failed with
 EndUpdateResource 110 (file locked by antivirus/scan); retry after 5 s succeeded.
+### 0.10.4 - automatic retry for transient video errors (2026-12-18)
+
+User report after the concurrency gate: with Simultaneous = 5 and 100 playlist videos, some items were left as
+Error until reselected and resumed. media-tools.log shows two things:
+
+1. `ERROR: unable to download video data: HTTP Error 403: Forbidden` (many) - YouTube rejecting a stream
+   mid-download.
+2. `WARNING: [youtube] No supported JavaScript runtime could be found. Only deno is enabled by default ...` on
+   every run. yt-dlp 2026.10.26 warns YouTube extraction wants a JS runtime (Deno); none is installed
+   (`%LOCALAPPDATA%\Programs\NovaDM\Tools` has only yt-dlp.exe and ffmpeg.exe). Likely contributes to 403s.
+
+Implemented: `IsTransientMediaError` (403, 429, HTTP 5xx, timeouts, connection resets) + `_mediaAttempts`;
+RunMediaAsync schedules up to 2 automatic retries after 8 s and 16 s; manual Resume resets the counter.
+Pending design: bundle Deno and pass `--js-runtimes deno:<path>` (installer grows by the runtime size).
